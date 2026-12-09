@@ -291,6 +291,32 @@ internal static class AcpiGpuHotSwitch
 
     private const string RescuePendingKey = "acpi_igpu_rescue_pending";
 
+    /// <summary>强制静默成功后记录标记；异常退出后下次启动据此兜底恢复独显。</summary>
+    internal static void MarkForcedSilence()
+    {
+        try
+        {
+            MechrevoLite.AppConfig.Set(RescuePendingKey, 1);
+            MechrevoLite.AppConfig.Flush();
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>恢复正常后再清除强制静默标记。</summary>
+    internal static void ClearForcedSilence()
+    {
+        try
+        {
+            MechrevoLite.AppConfig.Remove(RescuePendingKey);
+            MechrevoLite.AppConfig.Flush();
+        }
+        catch
+        {
+        }
+    }
+
     /// <summary>
     /// 保底拉回：固件上电 → 重新扫描 → 启用所有 NVIDIA 显示设备 → 启动驱动服务 → 校验。
     /// 万一固件只下电没有恢复、或设备节点被删/残留禁用，靠这套把独显拉回来；幂等，可随时重跑。

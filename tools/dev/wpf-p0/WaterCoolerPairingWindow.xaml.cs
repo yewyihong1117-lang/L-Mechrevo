@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using L_Mechrevo.WpfP0.Services;
+using L_Mechrevo.WpfP0.Resources;
 
 namespace L_Mechrevo.WpfP0;
 
@@ -43,7 +44,7 @@ public partial class WaterCoolerPairingWindow : Window
         }
         _routing.ClearDevices();
         _routing.StartPairingScan();
-        StatusText.Text = "正在扫描周围 BLE 水冷...";
+        StatusText.Text = WpfStrings.WcScanning;
         _lastSignature = "";
     }
 
@@ -74,12 +75,12 @@ public partial class WaterCoolerPairingWindow : Window
         {
             DeviceList.Children.Add(new TextBlock
             {
-                Text = "未发现水冷广播。请确认水冷魔盒已通电，并靠近电脑。",
+                Text = WpfStrings.WcNotFound,
                 Style = (Style)FindResource("MutedText"),
                 Margin = new Thickness(0, 12, 0, 0),
                 TextWrapping = TextWrapping.Wrap
             });
-            StatusText.Text = "扫描中...";
+            StatusText.Text = WpfStrings.WcScanningShort;
             return;
         }
         foreach ((string name, ulong address, short rssi) in coolers)
@@ -157,7 +158,7 @@ public partial class WaterCoolerPairingWindow : Window
         _busy = true;
         try
         {
-            StatusText.Text = "正在绑定并连接 " + name + "...";
+            StatusText.Text = WpfStrings.WcBindingPrefix + name + "...";
             bool ok = await _routing.BindDeviceAsync(address, name);
             StatusText.Text = ok ? "已绑定并连接：" + name : "绑定失败：请确认设备通电且在附近";
             _lastSignature = "";
@@ -165,7 +166,7 @@ public partial class WaterCoolerPairingWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "绑定失败：" + ex.Message;
+            StatusText.Text = WpfStrings.WcBindFailed + ex.Message;
         }
         finally
         {
@@ -183,7 +184,7 @@ public partial class WaterCoolerPairingWindow : Window
     private void Unbind_Click(object sender, RoutedEventArgs e)
     {
         _routing?.UnbindDevice();
-        StatusText.Text = "已解除绑定，重新连接后会允许选择其它水冷";
+        StatusText.Text = WpfStrings.WcUnboundOk;
         _lastSignature = "";
         RefreshList(force: true);
     }

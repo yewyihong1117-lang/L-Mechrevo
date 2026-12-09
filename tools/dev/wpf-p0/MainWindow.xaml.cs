@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,10 +26,11 @@ public partial class MainWindow : Window
     private string _lastStatusText = string.Empty;
     private string _lastStatusColor = string.Empty;
     private string _lastStatusTip = string.Empty;
-    private readonly DispatcherTimer _sensorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    // 传感器/状态心跳：SequentialPoller（PeriodicTimer + SemaphoreSlim）保证上一拍没跑完就跳过本拍。
+    private readonly SequentialPoller _sensorPoller;
     private readonly DispatcherTimer _interactionTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     // 性能卡片独立节奏：不跟 2 s 的整页 tick；250 ms 问一次共享快照，只有"快照真的变了"才重画。
-    private readonly DispatcherTimer _perfTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly SequentialPoller _perfPoller;
     private SensorSnapshot _lastPerfSnapshot = SensorSnapshot.Empty;
     private long _perfLastPushTick;
     private bool _dark = true;
@@ -124,9 +125,6 @@ public partial class MainWindow : Window
         EnsureHomeView();
         _owner = owner;
         _probe = probe;
-        MechrevoLite.Update.UpdateChecker.UpdateAvailabilityChanged += OnUpdateAvailabilityChanged;
-        Closed += (_, _) => MechrevoLite.Update.UpdateChecker.UpdateAvailabilityChanged -= OnUpdateAvailabilityChanged;
-        Loaded += (_, _) => SetUpdateBadge(MechrevoLite.Update.UpdateChecker.HasAvailableUpdate);
         _dark = owner?.IsDark ?? (AppConfig.Get("ui_dark_theme", 1) != 0);
         SourceInitialized += (_, _) =>
         {
@@ -156,10 +154,10 @@ public partial class MainWindow : Window
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         Closed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         ApplyPage("home");
-        _sensorTimer.Tick += (_, _) => RefreshSensors();
-        _sensorTimer.Start();
-        _perfTimer.Tick += (_, _) => PumpPerfCard();
-        _perfTimer.Start();
+        _sensorPoller = new SequentialPoller(TimeSpan.FromSeconds(2), TickWideSensorsAsync);
+        _sensorPoller.Start();
+        _perfPoller = new SequentialPoller(TimeSpan.FromMilliseconds(250), TickPerfCardAsync);
+        _perfPoller.Start();
         _interactionTimer.Tick += (_, _) =>
         {
             _interactionTimer.Stop();
@@ -176,13 +174,25 @@ public partial class MainWindow : Window
             {
                 ReleaseWideMouseCapture();
             }
+            else
+            {
+                // 恢复显示立刻补一拍，不用等下一个 2 s 周期。
+                _sensorPoller.Poke();
+            }
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                _sensorPoller.Poke();
+            }
         };
         Deactivated += (_, _) => ReleaseWideMouseCapture();
         Closed += (_, _) =>
         {
-            _sensorTimer.Stop();
+            _sensorPoller.Stop();
+            _perfPoller.Stop();
             _pageEvictionTimer.Stop();
-            ReleaseLightingEditors();
             if (_switchingToMini || _owner == null)
             {
                 return;
@@ -214,21 +224,6 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         ApplyDarkTitleBar(_dark);
-    }
-
-    private void OnUpdateAvailabilityChanged(bool available)
-    {
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.BeginInvoke(new Action(() => SetUpdateBadge(available)));
-            return;
-        }
-        SetUpdateBadge(available);
-    }
-
-    private void SetUpdateBadge(bool available)
-    {
-        if (NavUpdateDot != null) NavUpdateDot.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateWideBackendStatus()
@@ -319,19 +314,52 @@ public partial class MainWindow : Window
         _interactionTimer.Start();
     }
 
+    /// <summary>一次性同步刷新（启动/交互结束等调用点）。</summary>
     private void RefreshSensors()
+    {
+        RefreshSensors(_owner?.Services?.Sensors.Read() ?? SensorSnapshot.Empty);
+    }
+
+    /// <summary>
+    /// 2 s 心跳：传感器快照在后台线程取，UI 只接受已算好的快照（Background 优先级，不抢输入/滚动）。
+    /// </summary>
+    private async Task TickWideSensorsAsync(CancellationToken token)
+    {
+        if (_owner == null)
+        {
+            return;
+        }
+        SensorSnapshot snapshot;
+        try
+        {
+            snapshot = await Task.Run(
+                () => _owner.Services?.Sensors.Read() ?? SensorSnapshot.Empty,
+                token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            snapshot = SensorSnapshot.Empty;
+        }
+        await Dispatcher.InvokeAsync(
+            () => RefreshSensors(snapshot),
+            DispatcherPriority.Background);
+    }
+
+    private void RefreshSensors(SensorSnapshot snapshot)
     {
         using IDisposable trace = L_Mechrevo.WpfP0.Services.UiTrace.Phase("wide-tick");
         if (_owner == null || L_Mechrevo.WpfP0.Services.WindowInteractionState.Active)
         {
             return;
         }
-        // ⭐ P0-3：宽屏也直接消费共享 ISensorService 快照（⛔ 不再经 WideSensors 读静态字段）；
-        //   未连接/异常 ⇒ Empty ⇒ 0，占位显示与原来的 ParseNumber("--") 一致 ✅
-        SensorSnapshot snapshot;
-        using (L_Mechrevo.WpfP0.Services.UiTrace.Phase("wide-snapshot"))
+        // 最小化/隐藏到托盘时不刷新；恢复可见时 StateChanged/IsVisibleChanged 会 Poke 补一拍。
+        if (!IsVisible || WindowState == WindowState.Minimized)
         {
-            snapshot = _owner.Services?.Sensors.Read() ?? SensorSnapshot.Empty;
+            return;
         }
 
         RefreshPerfCard(snapshot);
@@ -354,9 +382,40 @@ public partial class MainWindow : Window
     /// 性能卡片自己的节拍：快照没变就不重画（传感器泵 2.5 s 才换一次值，本地 CPU 温度 0.8 s），
     /// 另外每 3 s 兜一次，保证断开/重连这类"值没变但显示该变"的情况也能跟上。
     /// </summary>
+    /// <summary>250 ms 性能卡片节拍：快照在后台线程读，UI 只应用；隐藏时不跑（Tick 里再判一次）。</summary>
+    private async Task TickPerfCardAsync(CancellationToken token)
+    {
+        if (_owner == null)
+        {
+            return;
+        }
+        SensorSnapshot snapshot;
+        try
+        {
+            snapshot = await Task.Run(
+                () => _owner.Services?.Sensors.Read() ?? SensorSnapshot.Empty,
+                token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            snapshot = SensorSnapshot.Empty;
+        }
+        await Dispatcher.InvokeAsync(
+            () => PumpPerfCard(snapshot),
+            DispatcherPriority.Background);
+    }
+
     private void PumpPerfCard()
     {
-        SensorSnapshot snapshot = _owner?.Services?.Sensors.Read() ?? SensorSnapshot.Empty;
+        PumpPerfCard(_owner?.Services?.Sensors.Read() ?? SensorSnapshot.Empty);
+    }
+
+    private void PumpPerfCard(SensorSnapshot snapshot)
+    {
         long now = Environment.TickCount64;
         if (snapshot.Equals(_lastPerfSnapshot) && now - _perfLastPushTick < 3000)
         {
@@ -370,7 +429,7 @@ public partial class MainWindow : Window
     /// <summary>性能卡片（温度/占用/功耗/频率 + 风扇环 + 占空比）：只跟传感器快照，不跟着整页刷新跑。</summary>
     private void RefreshPerfCard(SensorSnapshot snapshot)
     {
-        if (_owner == null || !IsVisible)
+        if (_owner == null || !IsVisible || WindowState == WindowState.Minimized)
         {
             return;
         }
@@ -1483,9 +1542,6 @@ public partial class MainWindow : Window
         {
             return;
         }
-        // 声明表把限充写成 none ⇒ 本机没有这条路（寄存器布局未确认），电池卡片整块不显示。
-        bool batteryCardVisible = WpfBackend.ShowChargeLimitCard;
-        BatteryCardHost.Visibility = batteryCardVisible ? Visibility.Visible : Visibility.Collapsed;
         (string info, int mode, string charge) = _owner.WideBattery();
         StackPanel battery = new();
         battery.Children.Add(new TextBlock { Text = WpfStrings.MainWindow_xaml_Text_10, Style = (Style)FindResource("CardTitle") });
@@ -1575,7 +1631,7 @@ public partial class MainWindow : Window
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 6, 0),
                     Style = (Style)FindResource("RoundSlider"),
-                    Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed
+                    Visibility = sliderOn ? Visibility.Visible : Visibility.Collapsed
                 };
                 _chargeSlider.ValueChanged += (_, _) =>
                 {
@@ -1592,7 +1648,7 @@ public partial class MainWindow : Window
                     Style = (Style)FindResource("MutedText"),
                     Width = 46,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed
+                    Visibility = sliderOn ? Visibility.Visible : Visibility.Collapsed
                 };
                 Grid sliderRow = new() { Margin = new Thickness(0, 8, 0, 0) };
                 sliderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -2452,8 +2508,7 @@ public partial class MainWindow : Window
         }
         if (_chargeGatePin != null && _chargeExperiment != null)
         {
-            _chargeGatePin.Visibility = (_chargeExperiment.IsChecked == true
-                && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed;
+            _chargeGatePin.Visibility = _chargeExperiment.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -2462,10 +2517,10 @@ public partial class MainWindow : Window
     {
         CheckBox box = new()
         {
-            Content = WpfStrings.L("钉住充电门控（实验）", "Pin charge gate (experimental)"),
+            Content = WpfStrings.ChargeGatePinToggle_Content,
             Style = (Style)FindResource("HeaderSwitch"),
             Margin = new Thickness(0, 8, 0, 0),
-            Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed
+            Visibility = sliderOn ? Visibility.Visible : Visibility.Collapsed
         };
         try
         {
@@ -2663,10 +2718,10 @@ public partial class MainWindow : Window
         (bool sliderOn, int sliderValue) = _owner.WideBatteryLimitSlider();
         if (_chargeSlider != null)
         {
-            _chargeSlider.Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed;
+            _chargeSlider.Visibility = sliderOn ? Visibility.Visible : Visibility.Collapsed;
             if (_chargeSliderText != null)
             {
-                _chargeSliderText.Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed;
+                _chargeSliderText.Visibility = sliderOn ? Visibility.Visible : Visibility.Collapsed;
                 _chargeSliderText.Text = sliderValue + "%";
             }
             if (!_chargeSlider.IsMouseCaptureWithin && Math.Abs(_chargeSlider.Value - sliderValue) > 1)
@@ -2702,7 +2757,10 @@ public partial class MainWindow : Window
         bool ecLocal = L_Mechrevo.WpfP0.Services.WpfBackend.EcModeActive;
         // 宽屏这里原来自己拼了一套判据（按独显/按机型），和后端不一致 ⇒ 同一台机器窄屏看得到、宽屏看不到。
         // 判据统一走 FeatureVisibility.CustomMode，界面只取结论。
-        bool customAllowed = WpfBackend.ShowCustomModeFor(_probe);
+        bool customAllowed = MechrevoLite.Hardware.FeatureVisibility.CustomMode(
+            _probe?.Hw,
+            L_Mechrevo.WpfP0.Services.WpfBackend.EcModeActive,
+            L_Mechrevo.WpfP0.Services.WpfBackend.MachineGcuConnected);
         HomePerf自定义.Visibility = customAllowed ? Visibility.Visible : Visibility.Collapsed;
         bool gpuRowHidden = _probe?.Hw?.GpuRowHiddenByGcuReports == true;
         bool gpuHotSwap = L_Mechrevo.WpfP0.Services.WpfBackend.FeatureOrHardware("GpuHotSwap", L_Mechrevo.WpfP0.Services.WpfBackend.CapabilityFlag("GpuHotSwap"));
@@ -2735,13 +2793,6 @@ public partial class MainWindow : Window
         HomeDisplayGap.Width = displaySupported ? new GridLength(10) : new GridLength(0);
         Grid.SetColumn(BatteryCardHost, displaySupported ? 2 : 0);
         Grid.SetColumnSpan(BatteryCardHost, displaySupported ? 1 : 3);
-        // 电池卡片不显示时把显示卡片横向铺满右侧，避免留一块空列（这里现算，不依赖构建顺序）。
-        bool batteryCardShown = WpfBackend.ShowChargeLimitCard;
-        BatteryCardHost.Visibility = batteryCardShown ? Visibility.Visible : Visibility.Collapsed;
-        if (!batteryCardShown && displaySupported)
-        {
-            Grid.SetColumnSpan(HomeDisplayCard, 3);
-        }
         // 旧判据必须走门控回退参数，不能 OR 在门控外面，否则后端声明 Unsupported 也会被显示出来
         bool hasLighting = L_Mechrevo.WpfP0.Services.WpfBackend.FeatureState("KeyboardLight") == 1
             || L_Mechrevo.WpfP0.Services.WpfBackend.SupportsFeature("Lightbar", _probe?.Hw?.SupportsLightbar == true)
@@ -2832,7 +2883,7 @@ public partial class MainWindow : Window
         };
         Button pairButton = new()
         {
-            Content = "配对",
+            Content = WpfStrings.LqPair,
             Style = (Style)FindResource("FlatButton"),
             Padding = new Thickness(10, 4, 10, 4),
             Margin = new Thickness(0, 0, 8, 0),
@@ -2870,19 +2921,14 @@ public partial class MainWindow : Window
             Visibility = Visibility.Collapsed
         };
         panel.Children.Add(_liquidCurveCanvas);
-        Grid pumpThresholds = new()
-        {
-            Margin = new Thickness(0, 8, 0, 0),
-            Visibility = Visibility.Collapsed,
-            ToolTip = WpfStrings.L("曲线控制时，低于启泵温度会停泵。", "In curve mode, the pump stops below the start temperature.")
-        };
+        Grid pumpThresholds = new() { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        TextBlock startLabel = new() { Text = "启泵", Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        TextBlock startLabel = new() { Text = WpfStrings.LqPumpStart, Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         pumpThresholds.Children.Add(startLabel);
         _liquidPumpStartSlider = new Slider { Style = (Style)FindResource("RoundSlider"), Minimum = 30, Maximum = 90, Value = 55, IsSnapToTickEnabled = true, TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(_liquidPumpStartSlider, 1);
@@ -2890,7 +2936,7 @@ public partial class MainWindow : Window
         _liquidPumpStartValue = new TextBlock { Text = "55°C", Width = 46, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         Grid.SetColumn(_liquidPumpStartValue, 2);
         pumpThresholds.Children.Add(_liquidPumpStartValue);
-        TextBlock turboLabel = new() { Text = "狂暴", Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0) };
+        TextBlock turboLabel = new() { Text = WpfStrings.LqPumpMax, Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0) };
         Grid.SetColumn(turboLabel, 3);
         pumpThresholds.Children.Add(turboLabel);
         _liquidPumpTurboSlider = new Slider { Style = (Style)FindResource("RoundSlider"), Minimum = 35, Maximum = 100, Value = 90, IsSnapToTickEnabled = true, TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -2920,11 +2966,11 @@ public partial class MainWindow : Window
         curveActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         curveActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         curveActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _liquidCurveApplyButton = new Button { Content = "应用曲线", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        _liquidCurveApplyButton = new Button { Content = WpfStrings.LqApplyCurve, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         _liquidCurveApplyButton.Click += async (_, _) => await ApplyWideLiquidCurveAsync();
         Grid.SetColumn(_liquidCurveApplyButton, 1);
         curveActions.Children.Add(_liquidCurveApplyButton);
-        Button restore = new() { Content = "恢复默认", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4) };
+        Button restore = new() { Content = WpfStrings.RestoreDefault_Content, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4) };
         restore.Click += (_, _) =>
         {
             _liquidCurveCanvas?.Load(WaterCoolerCurve.DefaultPoints);
@@ -3093,15 +3139,10 @@ public partial class MainWindow : Window
                 ? (_owner.WideLiquidConnected ? WpfStrings.LiquidConnected : WpfStrings.LiquidDisconnected)
                 : _owner.WideLiquidStatus;
         }
-        bool curveEnabled = _owner.WideLiquidCurveEnabled;
+        if (_liquidPumpCombo != null) _liquidPumpCombo.IsEnabled = supported;
         if (_liquidFanCombo != null) _liquidFanCombo.IsEnabled = supported;
         _liquidSyncing = true;
-        if (_liquidPumpCombo != null)
-        {
-            _liquidPumpCombo.IsEnabled = supported && !curveEnabled;
-            OriginalStyleWindow.SyncLiquidPumpChoices(_liquidPumpCombo, _owner.WideLiquidUsesBlePumpProfiles, curveEnabled);
-            SelectLiquidCombo(_liquidPumpCombo, curveEnabled ? -1 : _owner.WideLiquidPump);
-        }
+        SelectLiquidCombo(_liquidPumpCombo, _owner.WideLiquidPump);
         SelectLiquidCombo(_liquidFanCombo, _owner.WideLiquidFan);
         _liquidSyncing = false;
         if (_liquidCurveCanvas != null)
@@ -3149,7 +3190,7 @@ public partial class MainWindow : Window
                 if (_liquidLightCombo != null)
                 {
                     _liquidLightCombo.Items.Clear();
-                    _liquidLightCombo.Items.Add(new ComboBoxItem { Content = "未连接/不支持", Tag = "" });
+                    _liquidLightCombo.Items.Add(new ComboBoxItem { Content = WpfStrings.NotConnectedUnsupported, Tag = "" });
                     _liquidLightCombo.SelectedIndex = 0;
                     _liquidLightCombo.IsEnabled = false;
                 }
@@ -3225,8 +3266,9 @@ public partial class MainWindow : Window
         if (combo == null) return;
         for (int i = 0; i < combo.Items.Count; i++)
         {
-            if (combo.Items[i] is ComboBoxItem item && item.Tag is string tag
-                && (value == -3 ? tag == "curve" : int.TryParse(tag, out int profile) && profile == value))
+            if (combo.Items[i] is ComboBoxItem item
+                && int.TryParse(item.Tag as string, out int tag)
+                && tag == value)
             {
                 combo.SelectedIndex = i;
                 return;
@@ -3290,8 +3332,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ReleaseLightingEditors()
+    private void BuildLightingCards()
     {
+        if (LightingCardsGrid == null)
+        {
+            return;
+        }
+        // ⭐ task-17：重建前先清空（OnBackendReady 会再次调用本方法；原来不清空导致灯光卡整组重复 ❌）
+        // ⭐ task-26：先把旧卡的合并计时器停掉再拆 UI，避免旧卡 pending 的 slider 值在重建后补发 ✅
         foreach (DispatcherTimer timer in _lightCardApplyTimers)
         {
             timer.Stop();
@@ -3302,19 +3350,6 @@ public partial class MainWindow : Window
             oldEditor.Close();
         }
         _inlineLightEditors.Clear();
-        _inlineLightEditorWindow?.Close();
-        _inlineLightEditorWindow = null;
-    }
-
-    private void BuildLightingCards()
-    {
-        if (LightingCardsGrid == null)
-        {
-            return;
-        }
-        // ⭐ task-17：重建前先清空（OnBackendReady 会再次调用本方法；原来不清空导致灯光卡整组重复 ❌）
-        // ⭐ task-26：先把旧卡的合并计时器停掉再拆 UI，避免旧卡 pending 的 slider 值在重建后补发 ✅
-        ReleaseLightingEditors();
         LightingCardsGrid.Children.Clear();
         BuildLightingGlobalControls();
         var hw = L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram;
@@ -3412,7 +3447,52 @@ public partial class MainWindow : Window
                     whiteKeyboard: isKeyboard && whiteKeyboard));
             }
         }
-        // 迎宾灯效入口在 HID 键盘编辑窗口（HidKeyboardWindow），这里不再挂卡片。
+        // 迎宾灯效只有 GCU RGB 键盘支持：白光/EC 单分区机型整张卡片都不挂。
+        if (!whiteKeyboard)
+        {
+            LightingCardsGrid.Children.Add(BuildWelcomeLightCard());
+        }
+    }
+
+    private Border BuildWelcomeLightCard()
+    {
+        Button welcome = new()
+        {
+            Content = WpfStrings.WelcomeTriggerButton,
+            Style = (Style)FindResource("FlatButton"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 10, 0, 0)
+        };
+        welcome.Click += async (_, _) =>
+        {
+            if (_owner == null)
+            {
+                StatusText.Text = WpfStrings.WelcomeUnavailable;
+                return;
+            }
+            await _owner.TriggerWelcomeEffectAsync("宽屏灯光页");
+            StatusText.Text = WpfStrings.LightWelcomeTriggered;
+        };
+        StackPanel panel = new();
+        panel.Children.Add(new TextBlock
+        {
+            Text = WpfStrings.LightWelcomeEffect,
+            Style = (Style)FindResource("CardTitle")
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = WpfStrings.WelcomeEffectTip,
+            Style = (Style)FindResource("MutedText"),
+            Margin = new Thickness(0, 6, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        });
+        panel.Children.Add(welcome);
+        return new Border
+        {
+            Style = (Style)FindResource("Card"),
+            Margin = new Thickness(0, 0, 0, 10),
+            Child = panel
+        };
     }
 
     private void BuildLightingGlobalControls()
@@ -3450,7 +3530,6 @@ public partial class MainWindow : Window
     private Border BuildInlineEditorCard(string topic, string title, (string Effect, string Name)[] effects, bool whiteBacklightOnly)
     {
         LightEditorWindow editor = new(topic, title, effects, whiteBacklightOnly, ApplyWideLightIntentAsync);
-        editor.ObservePowerFrom(_owner);
         editor.PrepareWideInline();
         UIElement? editorContent = editor.Content as UIElement;
         editor.Content = null;
@@ -3462,7 +3541,6 @@ public partial class MainWindow : Window
             Margin = new Thickness(12, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        editor.BindPowerIndicator(power);
         power.Click += (_, _) => editor.SetPower(power.IsChecked == true);
         StackPanel left = new();
         StackPanel header = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -3620,7 +3698,6 @@ public partial class MainWindow : Window
             hidEdit.Click += (_, _) => OpenWideHidKeyboardEditor(title);
             header.Children.Add(hidEdit);
         }
-        _owner?.BindLightPower(topic, power);
         powerRef = power;
         left.Children.Add(header);
         TextBlock hint = new()
@@ -3910,24 +3987,9 @@ public partial class MainWindow : Window
         };
         Grid.SetColumn(right, 2);
         layout.Children.Add(right);
-        power.Click += async (_, _) =>
+        power.Click += (_, _) =>
         {
-            lightApplyTimer.Stop();
-            speedApplyTimer.Stop();
-            power.IsEnabled = false;
-            try
-            {
-                await ApplyLightCardAsync(topic, selectedEffect, sliderRef!, speedRef!, colorArgb, mixColors,
-                    breathingIndex, manualIndexes, power.IsChecked == true, powerClick: true);
-            }
-            finally
-            {
-                if (_owner?.DisplayedLightPower(topic) is bool displayed)
-                {
-                    power.SetCurrentValue(ToggleButton.IsCheckedProperty, displayed);
-                }
-                power.IsEnabled = true;
-            }
+            _ = ApplyLightCardAsync(topic, selectedEffect, sliderRef!, speedRef!, colorArgb, mixColors, breathingIndex, manualIndexes, power.IsChecked == true);
         };
         slider.ValueChanged += (_, _) =>
         {
@@ -4046,8 +4108,43 @@ public partial class MainWindow : Window
     /// </summary>
     private static bool WideIsHidKeyboard()
     {
-        // 判据只有服务层一处（Services/KeyboardChannelPolicy），窗口只做转发。
-        return KeyboardChannelPolicy.IsHidKeyboard(L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram);
+        var hw = L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram;
+        try
+        {
+            if (L_Mechrevo.WpfP0.Services.WpfBackend.EcKeyboardActiveNow)
+            {
+                // EC 模式：以实际探测为准（与迷你窗 IsHidKeyboard 同判据）。
+                return L_Mechrevo.WpfP0.Services.WpfBackend.EcKeyboardIsHidNow;
+            }
+            if (hw == null
+                || L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsBaolongda
+                || L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsWujieSmuApu
+                || KeyboardFirmwareEffects.IsGcuZoneKeyboardPath(hw.Capabilities.KeyboardType))
+            {
+                return false;
+            }
+            if (L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsNucUmiFamily)
+            {
+                // NUC/UMI：只有 HID 控制器在线才走 HID；否则是 EC 单区/无键盘。
+                return WpfBackend.rgb?.IsConnected == true;
+            }
+            var rgb = WpfBackend.rgb;
+            if (rgb != null
+                && KeyboardLightPathPolicy.ShouldUseGcuKeyboardFallback(
+                    rgb.ControllerAvailability,
+                    rgb.IsConnected,
+                    WpfBackend.Service != null && L_Mechrevo.WpfP0.Services.WpfBackend.MachineConnected,
+                    hidBrightnessTookEffect: true))
+            {
+                return false;
+            }
+            return true;
+        }
+        catch
+        {
+            // task-26：能力读取异常 ⇒ 按「非 HID」处理（⛔ 不伪造 HID 能力；入口不出现，页面不崩）
+            return false;
+        }
     }
 
     /// <summary>
@@ -4148,9 +4245,7 @@ public partial class MainWindow : Window
         {
             Logger.WriteLine("[wide-light] 内联完整灯光编辑器：" + topic + " white=" + whiteBacklightOnly);
             WpfBackend.Attach(_probe?.Hw, _probe?.Service);
-            var editor = new LightEditorWindow(topic, title, effects, whiteBacklightOnly, ApplyWideLightIntentAsync);
-            editor.ObservePowerFrom(_owner);
-            MountInlineLightEditor(editor);
+            MountInlineLightEditor(new LightEditorWindow(topic, title, effects, whiteBacklightOnly, ApplyWideLightIntentAsync));
         }
         catch (Exception ex)
         {
@@ -4182,9 +4277,7 @@ public partial class MainWindow : Window
             {
                 return;
             }
-            var editor = new HidKeyboardWindow(perKeyView);
-            editor.ObservePowerFrom(_owner);
-            MountInlineLightEditor(editor);
+            MountInlineLightEditor(new HidKeyboardWindow(perKeyView));
             Logger.WriteLineIfChanged("wide-light-hid-editor", $"[wide-light] HID 键盘编辑器已内联：{title}");
         }
         catch (Exception ex)
@@ -4205,7 +4298,7 @@ public partial class MainWindow : Window
                 editor.ShowDialog();
                 return;
             }
-            ReleaseLightingEditors();
+            _inlineLightEditorWindow?.Close();
             _inlineLightEditorWindow = editor;
             editor.Content = null;
             StackPanel host = new();
@@ -4231,6 +4324,8 @@ public partial class MainWindow : Window
 
     private void CloseInlineLightEditor()
     {
+        _inlineLightEditorWindow?.Close();
+        _inlineLightEditorWindow = null;
         RebuildLightingCards();
     }
 
@@ -4292,19 +4387,10 @@ public partial class MainWindow : Window
         return best;
     }
 
-    private async Task ApplyLightCardAsync(string topic, string effect, Slider slider, Slider speed, int colorArgb, int[] mixColors, int breathingIndex, int[] manualIndexes, bool powerOn, bool channelPowerOsd = false, bool powerClick = false)
+    private async Task ApplyLightCardAsync(string topic, string effect, Slider slider, Slider speed, int colorArgb, int[] mixColors, int breathingIndex, int[] manualIndexes, bool powerOn, bool channelPowerOsd = false)
     {
         try
         {
-            void PublishAppliedPower()
-            {
-                if (powerClick)
-                {
-                    WpfBackend.SaveLightChannelPower(topic, powerOn, "灯光卡片开关");
-                    _owner?.ShowAppliedLightPower(topic, powerOn);
-                }
-            }
-
             bool keyboardChannel = string.Equals(topic, "Keyboard/Ctrl", StringComparison.Ordinal);
             bool gradeLightChannel = IsGradeLightChannel(topic);
             bool hidContinuous = keyboardChannel && L_Mechrevo.WpfP0.Services.WpfBackend.IsHidKeyboardNow();
@@ -4319,10 +4405,6 @@ public partial class MainWindow : Window
                 if (_owner != null)
                 {
                     bool whiteOk = await _owner.WideApplyWhiteBacklightAsync(light, powerOn);
-                    if (whiteOk)
-                    {
-                        PublishAppliedPower();
-                    }
                     StatusText.Text = whiteOk ? WpfStrings.L("白色背光已下发", "White backlight sent") : WpfStrings.L("白色背光下发失败", "Failed to send white backlight");
                 }
                 return;
@@ -4339,7 +4421,8 @@ public partial class MainWindow : Window
                 MixColors = (int[])mixColors.Clone(),
                 ManualIndexes = (int[])manualIndexes.Clone(),
                 BreathingIndex = breathingIndex,
-                UsePresetColor = false
+                UsePresetColor = false,
+                PowerOn = powerOn
             };
             L_Mechrevo.WpfP0.Services.WpfBackend.SaveLightChannelSettings(topic, settings);
             if (_owner == null)
@@ -4348,10 +4431,6 @@ public partial class MainWindow : Window
                 return;
             }
             bool ok = await _owner.WideApplyLightAsync(topic, effect, light, speedValue, colorArgb, powerOn, channelPowerOsd);
-            if (ok)
-            {
-                PublishAppliedPower();
-            }
             StatusText.Text = ok
                 ? WpfStrings.L("灯光已下发：", "Lighting sent: ") + topic + " / " + effect
                 : WpfStrings.L("灯光下发失败：", "Failed to send lighting: ") + topic + " / " + effect;

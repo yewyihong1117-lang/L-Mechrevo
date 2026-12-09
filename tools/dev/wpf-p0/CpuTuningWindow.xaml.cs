@@ -19,19 +19,11 @@ public partial class CpuTuningWindow : Window
     private bool _syncingPerCore;
     private readonly List<TextBox> _perCoreInputs = new();
 
-    public CpuTuningWindow() : this(intelPreview: false)
-    {
-    }
-
-    internal CpuTuningWindow(bool intelPreview)
+    public CpuTuningWindow()
     {
         InitializeComponent();
-        if (intelPreview || CpuTuningService.IsIntel)
-        {
-            InitializeIntelVoltage(intelPreview);
-            return;
-        }
         AutoApplyCheck.IsChecked = CpuTuningService.PerCoreAutoApplyEnabled;
+        // 非 AMD 机型没有 Curve Optimizer / FMax，这些入口不显示（Intel 只保留比例类选项）。
         if (!PawnIO.CpuInfo.IsAMD)
         {
             AutoApplyCheck.Visibility = Visibility.Collapsed;
@@ -62,6 +54,7 @@ public partial class CpuTuningWindow : Window
             "CpuTuneSmuPartial" => "部分选项受硬件限制",
             "CpuTuneUnsupported" => "本机暂不支持",
             "CpuTuneDriverMissing" => "缺少 PawnIO 驱动",
+            "CpuTuneDisabled" => "Intel 调节已屏蔽（XTU 独占 MSR）",
             _ => "检测完成"
         };
     }
@@ -417,15 +410,6 @@ public partial class CpuTuningWindow : Window
 
     private async void Reset_Click(object sender, RoutedEventArgs e)
     {
-        if (IntelVoltagePanel.Visibility == Visibility.Visible)
-        {
-            if (MessageBox.Show(this, WpfStrings.L("恢复本次修改前的电压偏移，并清除已保存的电压配置？", "Restore the original voltage offsets and clear the saved voltage settings?"),
-                    Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                await UpdateIntelVoltageAsync(restore: true);
-            }
-            return;
-        }
         if (MessageBox.Show(this, WpfStrings.CpuTuningWindow_xaml_MessageBoxShowthis, "L-Mechrevo", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
@@ -444,11 +428,6 @@ public partial class CpuTuningWindow : Window
 
     private async void SaveSnapshot_Click(object sender, RoutedEventArgs e)
     {
-        if (IntelVoltagePanel.Visibility == Visibility.Visible)
-        {
-            SaveIntelVoltageSnapshot();
-            return;
-        }
         try
         {
             if (_perCoreInputs.Count > 0)
@@ -473,11 +452,6 @@ public partial class CpuTuningWindow : Window
 
     private async void LoadSnapshot_Click(object sender, RoutedEventArgs e)
     {
-        if (IntelVoltagePanel.Visibility == Visibility.Visible)
-        {
-            await UpdateIntelVoltageAsync(applySaved: true);
-            return;
-        }
         try
         {
             int coreCount = CpuTuningService.PerCoreCapacity;
@@ -507,11 +481,6 @@ public partial class CpuTuningWindow : Window
 
     private void AutoApply_Click(object sender, RoutedEventArgs e)
     {
-        if (IntelVoltagePanel.Visibility == Visibility.Visible)
-        {
-            SetIntelVoltageAutoApply();
-            return;
-        }
         bool enabled = AutoApplyCheck.IsChecked == true;
         if (enabled && MessageBox.Show(this,
                 WpfStrings.CpuAutoApplyConfirm,

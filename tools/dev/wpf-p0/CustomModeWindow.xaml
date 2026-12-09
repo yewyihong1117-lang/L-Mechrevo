@@ -1,4 +1,4 @@
-<Window xmlns:loc="clr-namespace:L_Mechrevo.WpfP0.Resources" x:Class="L_Mechrevo.WpfP0.CustomModeWindow"
+﻿<Window xmlns:loc="clr-namespace:L_Mechrevo.WpfP0.Resources" x:Class="L_Mechrevo.WpfP0.CustomModeWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{x:Static loc:WpfStrings.CustomModeWindow_Title}"
@@ -175,12 +175,6 @@
                             <Slider x:Name="Pl1Slider" Grid.Column="1" Style="{StaticResource RoundSlider}" Minimum="5" Maximum="200" Value="65" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="Pl1_Changed" />
                             <TextBox x:Name="Pl1Text" Grid.Column="2" Text="65" TextAlignment="Right" VerticalAlignment="Center"  Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource TextBrush}" />
                         </Grid>
-                        <Grid x:Name="SmuSlowLimitRow" Margin="0,4,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Text_12}" VerticalAlignment="Center" />
-                            <Slider x:Name="SmuSlowLimitSlider" Grid.Column="1" Style="{StaticResource RoundSlider}" Minimum="5" Maximum="250" Value="65" ValueChanged="SmuSlowLimit_Changed" />
-                            <TextBox x:Name="SmuSlowLimitText" Grid.Column="2" Text="65" TextAlignment="Right" VerticalAlignment="Center"  Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource TextBrush}" />
-                        </Grid>
                         <Grid Margin="0,4,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                             <TextBlock x:Name="Pl2Label" Text="{x:Static loc:WpfStrings.Pl2Label_Text}" VerticalAlignment="Center" />
@@ -195,18 +189,18 @@
                         </Grid>
                         <Grid x:Name="Pl4UnitRow" Margin="0,8,0,0" Visibility="Visible">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="修改PL4上限（实验）" VerticalAlignment="Top" />
+                            <TextBlock Text="{x:Static loc:WpfStrings.CmPl4Title}" VerticalAlignment="Top" />
                             <StackPanel Grid.Column="1">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <CheckBox x:Name="Pl4EditSwitch" Style="{DynamicResource HeaderSwitch}" Checked="Pl4EditSwitch_Changed" Unchecked="Pl4EditSwitch_Changed" />
                                     <StackPanel x:Name="Pl4UnitControls" Orientation="Horizontal" Margin="10,0,0,0" Visibility="Collapsed">
-                                        <Button x:Name="Pl4UnitDefaultButton" Content="默认" Style="{DynamicResource FlatButton}" Padding="10,3" Margin="0,0,10,0" Click="Pl4UnitDefault_Click" />
-                                        <TextBlock Text="双倍EC值" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <Button x:Name="Pl4UnitDefaultButton" Content="{x:Static loc:WpfStrings.CmDefault}" Style="{DynamicResource FlatButton}" Padding="10,3" Margin="0,0,10,0" Click="Pl4UnitDefault_Click" />
+                                        <TextBlock Text="{x:Static loc:WpfStrings.CmDoubleEc}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         <CheckBox x:Name="Pl4UnitSwitch" Style="{DynamicResource HeaderSwitch}" VerticalAlignment="Center" Margin="0,0,10,0"
                                                   Checked="Pl4UnitSwitch_Changed" Unchecked="Pl4UnitSwitch_Changed">
                                             <CheckBox.ToolTip>
                                                 <TextBlock MaxWidth="320" TextWrapping="Wrap"
-                                                           Text="开：解锁双倍 PL4 上限（2W/LSB）&#10;关：关闭双倍 PL4 上限（1W/LSB）&#10;默认按钮恢复本机首次记录的判据。" />
+                                                           Text="{x:Static loc:WpfStrings.CmPl4Tooltip}" />
                                             </CheckBox.ToolTip>
                                         </CheckBox>
                                         <TextBlock x:Name="Pl4UnitSavedHint" VerticalAlignment="Center" FontSize="11" Margin="0,0,10,0" Foreground="#3FBF4F" Visibility="Collapsed" Text="" />
@@ -221,6 +215,12 @@
                             <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Text_13}" VerticalAlignment="Center" />
                             <Slider x:Name="StapmTimeSlider" Grid.Column="1" Style="{StaticResource RoundSlider}" Minimum="0" Maximum="300" Value="28" ValueChanged="StapmTime_Changed" />
                             <TextBox x:Name="StapmTimeText" Grid.Column="2" Text="28" TextAlignment="Right" VerticalAlignment="Center"  Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource TextBrush}" />
+                        </Grid>
+                        <Grid x:Name="SmuSlowLimitRow" Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Text_12}" VerticalAlignment="Center" />
+                            <Slider x:Name="SmuSlowLimitSlider" Grid.Column="1" Style="{StaticResource RoundSlider}" Minimum="5" Maximum="250" Value="65" ValueChanged="SmuSlowLimit_Changed" />
+                            <TextBox x:Name="SmuSlowLimitText" Grid.Column="2" Text="65" TextAlignment="Right" VerticalAlignment="Center"  Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource TextBrush}" />
                         </Grid>
                         <Grid x:Name="SmuSlowTimeRow" Margin="0,4,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
@@ -282,9 +282,9 @@
 
                 <Border x:Name="FanCard" Style="{StaticResource Card}" Margin="0,0,0,8">
                     <StackPanel>
-                        <TextBlock Text="风扇" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="{x:Static loc:WpfStrings.CmFan}" Style="{StaticResource CardTitle}" />
                         <!-- 强冷不放在自定义配置里：它只有快捷开关一个入口（本机 2026-11-27 决定）。 -->
-                        <Grid x:Name="FanSensitivityRow" Margin="0,4,0,0">
+                        <Grid Margin="0,4,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                             <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Text_4}" VerticalAlignment="Center" />
                             <CheckBox x:Name="FanSensitivitySwitch" Grid.Column="1" Style="{DynamicResource HeaderSwitch}" VerticalAlignment="Center" Margin="0,0,10,0" Checked="FanSensitivitySwitch_Changed" Unchecked="FanSensitivitySwitch_Changed" />

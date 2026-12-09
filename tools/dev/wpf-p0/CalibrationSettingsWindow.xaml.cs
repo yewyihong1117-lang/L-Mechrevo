@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -30,7 +30,7 @@ public partial class CalibrationSettingsWindow : Window
             if (!customSelected && !IccHelper.HasFactoryIccFile() && !_cloudAutoAttempted)
             {
                 _cloudAutoAttempted = true;
-                CloudStatusText.Text = "本地没有官方校色文件，正在从云端获取…";
+                CloudStatusText.Text = WpfStrings.CalLocalMissing;
                 await TryFetchMissingIccAsync();
             }
         };
@@ -98,7 +98,7 @@ public partial class CalibrationSettingsWindow : Window
             {
                 if (CloudStatusText != null)
                 {
-                    CloudStatusText.Text = "云端返回了校色文件，但本地文件不存在：" + result.FileName;
+                    CloudStatusText.Text = WpfStrings.CalCloudFileMissing + result.FileName;
                 }
                 return;
             }
@@ -125,7 +125,7 @@ public partial class CalibrationSettingsWindow : Window
             await Task.Run(() => IccHelper.ApplyIcc(path));
             if (CloudStatusText != null)
             {
-                CloudStatusText.Text = "已从云端获取并应用：" + result.FileName;
+                CloudStatusText.Text = WpfStrings.CalCloudApplied + result.FileName;
             }
         }
         catch

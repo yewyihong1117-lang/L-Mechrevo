@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -92,13 +92,14 @@ public partial class FanCurveWindow : Window
             PushFanCurveCheck.IsChecked = MechrevoLite.Mode.ModeSettings.Load(modeId).FanCurveOn ?? true;
             // 风扇独立控制由固件开关决定（回读确认），与曲线内容无关。
             // 宽屏把 CPU/GPU 拆成两份实例，开关只在 CPU 那份里出现。
-            var respective = FanCurveTarget.ReadRespective();
-            _hasRespectiveSwitch = respective.Available;
+            MechrevoLite.Hardware.MechrevoHw? gcu = FanCurveTarget.Hw;
+            bool gcuPath = FanCurveTarget.Kind == MechrevoLite.Hardware.FanCurve.FanCurveBackendKind.Gcu;
+            _hasRespectiveSwitch = gcuPath && gcu != null && gcu.IsGcuConnected;
             _respectiveAvailable = _hasRespectiveSwitch && showCpu;
             GcuRespectiveCheck.Visibility = _respectiveAvailable ? Visibility.Visible : Visibility.Collapsed;
-            GcuRespectiveCheck.IsChecked = respective.On;
-            Logger.WriteLine("[fan] 独立控制勾选框：后端=" + FanCurveTarget.Mold + " · GCU连接=" + respective.Connected
-                + " · 固件上报该字段=" + respective.Reported + " · 当前值=" + respective.On
+            GcuRespectiveCheck.IsChecked = gcu != null && gcu.FanRespective;
+            Logger.WriteLine("[fan] 独立控制勾选框：后端=" + FanCurveTarget.Kind + " · GCU连接=" + (gcu?.IsGcuConnected == true)
+                + " · 固件上报该字段=" + (gcu?.SupportsFanRespective == true) + " · 当前值=" + (gcu?.FanRespective == true)
                 + " ⇒ 显示=" + _respectiveAvailable);
         }
         catch
@@ -113,7 +114,7 @@ public partial class FanCurveWindow : Window
         }
         // 声明表说本机只有一路 PWM（fanCurve.params.gpuCurve=0）时同样不展示 GPU 曲线：
         // 那种机型第二个风扇由同一个 PWM 表驱动，编辑 GPU 表既无通道也不会有任何效果。
-        if (!FanCurveTarget.ShowGpuCurve)
+        if (FanCurveTarget.Hw?.SupportsGpuFanCurve == false || MechrevoLite.Hardware.EcFanFivePoint.InUse)
         {
             GpuSection.Visibility = Visibility.Collapsed;
         }
@@ -268,11 +269,11 @@ public partial class FanCurveWindow : Window
             BaolongdaSyncCheck.IsChecked = outcome.BaolongdaSync.Value;
         }
         // 五点机型：温度轴由固件固定，只显示与编辑 5 个占空比。
-        if (FanCurveTarget.UsesFixedPoints)
+        if (MechrevoLite.Hardware.EcFanFivePoint.InUse)
         {
-            if (FanCurveTarget.TryReadFixedPoints(out int[] fiveDuties, out int count))
+            if (MechrevoLite.Hardware.EcFanFivePoint.TryRead(out int[] fiveDuties))
             {
-                CpuCurve.LoadPoints(count, fiveDuties);
+                CpuCurve.LoadPoints(MechrevoLite.Hardware.EcFanFivePoint.Count, fiveDuties);
             }
             return;
         }
@@ -326,7 +327,9 @@ public partial class FanCurveWindow : Window
             return;
         }
         _respectiveAutoTried = true;
-        if (!FanCurveTarget.CanSetRespective || FanCurveTarget.RespectiveOn)
+        MechrevoLite.Hardware.MechrevoHw? hw = FanCurveTarget.Hw;
+        MechrevoLite.Hardware.MechrevoService? service = WpfBackend.Service;
+        if (hw == null || service == null || hw.FanRespective)
         {
             return;
         }
@@ -334,17 +337,17 @@ public partial class FanCurveWindow : Window
         GcuRespectiveCheck.IsChecked = true;
         _syncingRespective = false;
         ApplyRespectiveVisual(true);
-        bool ok = await FanCurveTarget.SetRespectiveAsync(true);
+        bool ok = await service.SwitchFanRespective(true);
         if (!ok)
         {
             _syncingRespective = true;
-            GcuRespectiveCheck.IsChecked = FanCurveTarget.RespectiveOn;
+            GcuRespectiveCheck.IsChecked = hw.FanRespective;
             _syncingRespective = false;
-            ApplyRespectiveVisual(FanCurveTarget.RespectiveOn);
-            StatusText.Text = "开启独立控制未生效（回读与请求不符）";
+            ApplyRespectiveVisual(hw.FanRespective);
+            StatusText.Text = WpfStrings.FanIndependentIneffective;
             return;
         }
-        StatusText.Text = "已自动开启 CPU/GPU 独立控制";
+        StatusText.Text = WpfStrings.FanIndependentAutoOn;
         RespectiveStateChanged?.Invoke(true);
     }
 
@@ -354,7 +357,9 @@ public partial class FanCurveWindow : Window
         {
             return;
         }
-        if (!FanCurveTarget.CanSetRespective)
+        MechrevoLite.Hardware.MechrevoHw? hw = FanCurveTarget.Hw;
+        MechrevoLite.Hardware.MechrevoService? service = WpfBackend.Service;
+        if (hw == null || service == null)
         {
             return;
         }
@@ -362,11 +367,11 @@ public partial class FanCurveWindow : Window
         GcuRespectiveCheck.IsEnabled = false;
         try
         {
-            bool ok = await FanCurveTarget.SetRespectiveAsync(requested);
+            bool ok = await service.SwitchFanRespective(requested);
             if (!ok)
             {
                 _syncingRespective = true;
-                GcuRespectiveCheck.IsChecked = FanCurveTarget.RespectiveOn;
+                GcuRespectiveCheck.IsChecked = hw.FanRespective;
                 _syncingRespective = false;
             }
             StatusText.Text = ok
@@ -381,9 +386,9 @@ public partial class FanCurveWindow : Window
         catch (Exception ex)
         {
             _syncingRespective = true;
-            GcuRespectiveCheck.IsChecked = FanCurveTarget.RespectiveOn;
+            GcuRespectiveCheck.IsChecked = hw.FanRespective;
             _syncingRespective = false;
-            StatusText.Text = "切换独立控制失败：" + ex.Message;
+            StatusText.Text = WpfStrings.FanIndependentFailed + ex.Message;
         }
         finally
         {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -16,39 +16,30 @@ internal static class DllUpdateHelper
 {
     private const string Argument = "--apply-dll-update";
 
-    internal static bool IsInvocation(string[] args) =>
-        args.Length >= 4 && string.Equals(args[0], Argument, StringComparison.OrdinalIgnoreCase);
-
-    internal static async Task<int> RunAsync(string[] args)
+    internal static bool TryHandle(string[] args, out int exitCode)
     {
+        exitCode = 0;
+        if (args.Length < 4 || !string.Equals(args[0], Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
         string packageDir = args[1];
         string installDir = args[2];
         int parentPid = int.TryParse(args[3], out int pid) ? pid : -1;
         try
         {
-            if (parentPid <= 0 || !await WaitForParentAsync(parentPid).ConfigureAwait(false))
-            {
-                Log("主进程未在规定时间内退出，取消 DLL 替换。");
-                return 2;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log("等待主进程退出失败：" + ex);
-            return 2;
-        }
-        try
-        {
+            WaitForExit(parentPid, TimeSpan.FromSeconds(120));
             Apply(packageDir, installDir);
             Restart(installDir);
-            return 0;
+            exitCode = 0;
         }
         catch (Exception ex)
         {
             Log("更新失败：" + ex);
             Restart(installDir);
-            return 2;
+            exitCode = 2;
         }
+        return true;
     }
 
     private static void Apply(string packageDir, string installDir)
@@ -118,18 +109,16 @@ internal static class DllUpdateHelper
         }
     }
 
-    private static async Task<bool> WaitForParentAsync(int pid)
+    private static void WaitForExit(int pid, TimeSpan timeout)
     {
+        if (pid <= 0) return;
         try
         {
             using Process p = Process.GetProcessById(pid);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
-            await p.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            p.WaitForExit((int)timeout.TotalMilliseconds);
         }
         catch (ArgumentException) { }
-        catch (OperationCanceledException) { return false; }
-        await Task.Delay(1200).ConfigureAwait(false);
-        return true;
+        Thread.Sleep(1200);
     }
 
     private static void Restart(string installDir)

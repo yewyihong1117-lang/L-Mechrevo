@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -170,32 +170,14 @@ public partial class CustomModeWindow : Window
         box.Text = ((int)Math.Round(slider.Value)).ToString();
     }
 
-    /// <summary>自定义档的功耗行是否走 SMU 直写（判定与 RefreshPlLabels 里那处同判据）。</summary>
-    private static bool CpuPowerUsesSmu()
-    {
-        var hw = L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram;
-        if (hw == null)
-        {
-            return false;
-        }
-        return MechrevoLite.Mode.PerfModeCapabilities.UsesSmuForCustomPower(
-            L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsBaolongda,
-            hw.IsBaolongda30Series,
-            L_Mechrevo.WpfP0.Services.WpfBackend.SmuReady(),
-            L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsSmuCustomApu);
-    }
-
     private void ApplyCpuPowerLabels()
     {
         var hw = L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram;
         bool amd = L_Mechrevo.WpfP0.Services.WpfBackend.IsAmdCpu() || L_Mechrevo.WpfP0.Services.WpfBackend.UsesAmdPowerFields() == true;
         if (amd)
         {
-            // SMU 自定义功耗判据下：PL1 写 stapm，PL2 实际写 fast（fPPT），慢速另有独立一行（sPPT 慢速限制）
-            // ⇒ 名字必须分开，否则同一页会出现两行都像"慢速"（无界14Pro 实测反馈）。
-            bool smu = CpuPowerUsesSmu();
             Pl1Label.Text = "SPL";
-            Pl2Label.Text = smu ? "fPPT" : "sPPT";
+            Pl2Label.Text = "sPPT";
             Pl4Label.Text = "fPPT";
         }
         else
@@ -413,7 +395,7 @@ public partial class CustomModeWindow : Window
         "GPU 功耗上限", "风扇灵敏度", "GPU 核心偏移", "GPU 显存偏移", "STAPM 时间",
         "SMU 慢速功率", "SMU 慢速时间", "SMU 快速时间", "GPU 功耗限制", "CPU 温度墙开关",
         "GPU 动态加速开关", "风扇灵敏度开关", "GPU 超频开关", "Windows 电源模式", "电源计划",
-        "CPU 睿频模式", "风扇档", "屏幕刷新率", "处理器最大频率（插电）", "处理器最大频率（离电）"
+        "CPU 睿频模式", "风扇档", "屏幕刷新率", WpfStrings.L("处理器最大频率（插电）", "CPU max frequency (AC)"), WpfStrings.L("处理器最大频率（离电）", "CPU max frequency (Bat)")
     };
 
     /// <summary>列出与"已应用配置"不一致的项；没有可比的快照时退回通用文案。</summary>
@@ -434,7 +416,7 @@ public partial class CustomModeWindow : Window
                 changed.Add(SignatureLabels[i]);
             }
         }
-        return changed.Count == 0 ? generic : "有未应用修改：" + string.Join("、", changed);
+        return changed.Count == 0 ? generic : WpfStrings.CmDirtyPrefix + string.Join(WpfStrings.CmDirtySeparator, changed);
     }
 
     /// <summary>
@@ -877,7 +859,7 @@ public partial class CustomModeWindow : Window
         UpdateGpuOcWarnings();
         // 开关状态先应用，再按新状态刷新滑块可用性；否则切换配置时 GPU OC 滑块会停在旧状态。
         DbSlider.IsEnabled = DbSwitch.IsChecked == true;
-        ApplyTccEnabledState();
+        TccSlider.IsEnabled = TccSwitch.IsChecked == true;
         FanSensitivitySwitch_Changed(FanSensitivitySwitch, new RoutedEventArgs());
         CoreOffsetSlider.IsEnabled = GpuOcSwitch.IsChecked == true;
         MemoryOffsetSlider.IsEnabled = GpuOcSwitch.IsChecked == true;
@@ -939,7 +921,7 @@ public partial class CustomModeWindow : Window
         ApplyButton.IsEnabled = true;
         var hwForRows = L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram;
         // 显卡行的显示判据在后端（FeatureVisibility），界面只取结论。
-        bool apuOrNoDgpu = !WpfBackend.ShowDgpuRows;
+        bool apuOrNoDgpu = !MechrevoLite.Hardware.FeatureVisibility.DgpuRows(hwForRows);
         // Intel 星耀只开放 PL1/PL2：fPPT、温度/GPU、风扇/超频都不显示。
         bool intelXingyaoMsr = hwForRows != null
             && L_Mechrevo.WpfP0.Services.WpfBackend.IsIntelCpu()
@@ -955,7 +937,7 @@ public partial class CustomModeWindow : Window
         bool gcuTongfangMachine = IsGcuTongfangMachine();
         bool gcuTongfangIntel = IsGcuTongfangIntel();
         // fPPT（PL4）行同样由后端判：只看本机有没有可写的 PL4 通道，不看有没有独显。
-        Pl4Row.Visibility = WpfBackend.ShowPl4Row
+        Pl4Row.Visibility = MechrevoLite.Hardware.FeatureVisibility.Pl4Row(hwForRows)
             ? Visibility.Visible : Visibility.Collapsed;
         DbRow.Visibility = (apuOrNoDgpu || intelXingyaoMsr) ? Visibility.Collapsed : Visibility.Visible;
         // 没有独显（无界办公本等）不显示 GPU 超频/动态加速卡片。
@@ -992,7 +974,7 @@ public partial class CustomModeWindow : Window
                 if (open)
                 {
                     // 实验开关打开才按 EC 判据覆盖；关闭时不动判据门控。
-                    WpfBackend.SetPl4UnitDouble(pl4Double);
+                    L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram?.SetPl4UnitDouble(pl4Double);
                     RecordPl4Default(pl4Double);
                     UpdatePl4SavedHint();
                     // 记录过的判据与 EC 不一致时对齐一次（一致则不写）。
@@ -1012,7 +994,7 @@ public partial class CustomModeWindow : Window
             {
                 Pl4UnitSwitch.IsChecked = false;
                 Pl4UnitSwitch.IsEnabled = false;
-                Pl4UnitStatus.Text = "本机 EC 地址 0x0727 读取失败（判据按后端回报显示）";
+                Pl4UnitStatus.Text = WpfStrings.CmPl4ReadFailed;
                 if (open)
                 {
                     // 读不到就回落后端判据，不要沿用旧判据。
@@ -1033,7 +1015,7 @@ public partial class CustomModeWindow : Window
             && (hwForRows.GpuTgpAdjustable || hwForRows.IsNucUmiFamily);
         GpuTgpRow.Visibility = (apuOrNoDgpu || fixedBaseTgp || intelXingyaoMsr || !tgpAdjustable)
             ? Visibility.Collapsed : Visibility.Visible;
-        FanCard.Visibility = WpfBackend.ShowFanCard
+        FanCard.Visibility = MechrevoLite.Hardware.FeatureVisibility.FanCard(hwForRows)
             ? Visibility.Visible : Visibility.Collapsed;
         StapmTimeRow.Visibility = (smuPowerRows && !wujieApu && PawnIO.CpuInfo.IsAMD) ? Visibility.Visible : Visibility.Collapsed;
         SmuSlowLimitRow.Visibility = (smuPowerRows && !wujieApu && PawnIO.CpuInfo.IsAMD) ? Visibility.Visible : Visibility.Collapsed;
@@ -1077,7 +1059,7 @@ public partial class CustomModeWindow : Window
         SetSlider(CoreOffsetSlider, CoreOffsetText, L_Mechrevo.WpfP0.Services.WpfBackend.EffectiveGpuCoreClockOffset);
         SetSlider(MemoryOffsetSlider, MemoryOffsetText, L_Mechrevo.WpfP0.Services.WpfBackend.EffectiveGpuMemoryClockOffset);
         DbSlider.IsEnabled = DbSwitch.IsChecked == true;
-        ApplyTccEnabledState();
+        TccSlider.IsEnabled = TccSwitch.IsChecked == true;
         FanSensitivitySwitch_Changed(FanSensitivitySwitch, new RoutedEventArgs());
         CoreOffsetSlider.IsEnabled = GpuOcSwitch.IsChecked == true;
         MemoryOffsetSlider.IsEnabled = GpuOcSwitch.IsChecked == true;
@@ -1114,7 +1096,7 @@ public partial class CustomModeWindow : Window
         }
     }
 
-    private void PowerPlan_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void PowerPlan_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressPlanApply || _current == null)
         {
@@ -1130,21 +1112,6 @@ public partial class CustomModeWindow : Window
         }
         if (string.IsNullOrWhiteSpace(guid))
         {
-            // 「不改变」也是有效选择：必须把已保存的计划清掉并落盘，
-            // 否则切回该档时还会套用之前固定过的电源计划。
-            bool hadPlan = _settings.PowerPlanGuid != null;
-            _settings = _settings with { PowerPlanGuid = null };
-            if (hadPlan)
-            {
-                // 只写这一个字段：界面里其它尚未应用的编辑不能顺带落盘。
-                MechrevoLite.Mode.ModeSettings.Save(_current.Id,
-                    MechrevoLite.Mode.ModeSettings.Load(_current.Id) with { PowerPlanGuid = null });
-                // 服务层缓存里的档位设置还是旧的，切档会按缓存套旧计划，这里让它重读存储。
-                L_Mechrevo.WpfP0.Services.WpfBackend.ReloadPerfModes();
-            }
-            StatusText.Text = hadPlan
-                ? WpfStrings.L("电源计划：不改变（已取消固定）", "Power plan: not changed (unpinned)")
-                : WpfStrings.L("电源计划：不改变（系统计划保持不动）", "Power plan: not changed (system untouched)");
             return;
         }
         try
@@ -1166,6 +1133,7 @@ public partial class CustomModeWindow : Window
         {
             StatusText.Text = WpfStrings.CustomModeWindow_xaml_Text_8 + ex.Message;
         }
+        await Task.CompletedTask;
     }
 
     private void ApplyPowerWallVisuals()
@@ -1186,11 +1154,8 @@ public partial class CustomModeWindow : Window
             hw.IsBaolongda30Series,
             L_Mechrevo.WpfP0.Services.WpfBackend.SmuReady(),
             L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsSmuCustomApu);
-        // AMD 走 SMU 时用短名（SPL/STAPM、fPPT），与 ApplyCpuPowerLabels 保持一致；
-        // Intel 30 系仍用原来的 SMU 长名，避免把 AMD 术语套到 Intel 上。
-        bool amdSmu = L_Mechrevo.WpfP0.Services.WpfBackend.IsAmdCpu() || L_Mechrevo.WpfP0.Services.WpfBackend.UsesAmdPowerFields();
-        string pl1Base = smu ? (amdSmu ? "SPL" : MechrevoLite.Properties.Strings.SmuStapmLimitLabel) : WpfStrings.CustomPowerPl1Label;
-        string pl2Base = smu ? (amdSmu ? "fPPT" : MechrevoLite.Properties.Strings.SmuFastLimitLabel) : WpfStrings.CustomPowerPl2Label;
+        string pl1Base = smu ? MechrevoLite.Properties.Strings.SmuStapmLimitLabel : WpfStrings.CustomPowerPl1Label;
+        string pl2Base = smu ? MechrevoLite.Properties.Strings.SmuFastLimitLabel : WpfStrings.CustomPowerPl2Label;
         Pl1Label.Text = pl1Base + (pl1Unset ? UnsetMark : "");
         Pl2Label.Text = pl2Base + (pl2Unset ? UnsetMark : "");
         TccLabel.Text = WpfStrings.CustomModeWindow_xaml_Text_11 + (tccUnset ? UnsetMark : "");
@@ -1368,15 +1333,7 @@ public partial class CustomModeWindow : Window
         TccSwitch.IsEnabled = nucDirectUi || L_Mechrevo.WpfP0.Services.WpfBackend.TccAdjustable || vendorProfile || ecPowerUi;
         DbSwitch.IsEnabled = nucDirectUi || L_Mechrevo.WpfP0.Services.WpfBackend.GpuDynamicBoostAdjustable || vendorProfile || ecPowerUi;
         GpuTgpSlider.IsEnabled = nucDirectUi || L_Mechrevo.WpfP0.Services.WpfBackend.GpuTgpAdjustable || vendorProfile || ecPowerUi;
-        // 风扇转换灵敏度（EC 1927）只对同方 EC 那套 16 点曲线表成立：其它通道没有这一位，整行不显示。
-        bool fanSensitivityVisible = L_Mechrevo.WpfP0.Services.WpfBackend.IsTongfangFamily
-            && L_Mechrevo.WpfP0.Services.WpfBackend.FanCurve16Supported();
-        if (FanSensitivityRow != null)
-        {
-            FanSensitivityRow.Visibility = fanSensitivityVisible ? Visibility.Visible : Visibility.Collapsed;
-        }
-        FanSensitivitySwitch.IsEnabled = fanSensitivityVisible
-            && (nucDirectUi || L_Mechrevo.WpfP0.Services.WpfBackend.SupportsFanSwitchSpeed || vendorProfile || ecPowerUi);
+        FanSensitivitySwitch.IsEnabled = nucDirectUi || L_Mechrevo.WpfP0.Services.WpfBackend.SupportsFanSwitchSpeed || vendorProfile || ecPowerUi;
         GpuOcSwitch.IsEnabled = nucDirectUi || L_Mechrevo.WpfP0.Services.WpfBackend.SupportsGpuOverclock || vendorProfile || ecPowerUi;
         if (!L_Mechrevo.WpfP0.Services.WpfBackend.GpuTgpAdjustable && !nucDirectUi && !ecPowerUi)
         {
@@ -1557,7 +1514,7 @@ public partial class CustomModeWindow : Window
             try
             {
                 // EC 门控为权威，防止 GCU 回报把 Pl4Scale 改回去。
-                WpfBackend.SetPl4UnitDouble(doubleUnit);
+                L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram?.SetPl4UnitDouble(doubleUnit);
                 Pl4Slider.Value = Math.Clamp(watts, (int)Pl4Slider.Minimum, (int)Pl4Slider.Maximum);
                 Pl4Text.Text = ((int)Math.Round(Pl4Slider.Value)).ToString();
             }
@@ -1604,7 +1561,7 @@ public partial class CustomModeWindow : Window
     /// <summary>本机 PL4 判据说明（不带裸 EC 术语，便于用户理解）。</summary>
     private static string Pl4StatusText(bool doubleUnit, byte raw)
     {
-        return "本机默认为" + (doubleUnit ? "双倍" : "单倍") + " PL4 上限 · 开关开解锁双倍上限 PL4 · 开关关关闭双倍 PL4 · EC地址 0x" + raw.ToString("X2");
+        return WpfStrings.CmPl4DefaultLine + (doubleUnit ? WpfStrings.CmPl4Double : WpfStrings.CmPl4Single) + WpfStrings.CmPl4DefaultMid + raw.ToString("X2");
     }
 
     private void RecordPl4Default(bool defaultDouble)
@@ -1662,14 +1619,14 @@ public partial class CustomModeWindow : Window
                 _syncingPl4Unit = false;
             }
             _pl4Unit = ecDouble ? 2 : 1;
-            WpfBackend.SetPl4UnitDouble(ecDouble);
+            L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram?.SetPl4UnitDouble(ecDouble);
             RecordPl4Default(ecDouble);
             Pl4UnitStatus.Text = Pl4StatusText(ecDouble, ecRaw);
             RefreshPl4Readback("");
         }
         else
         {
-            Pl4UnitStatus.Text = "本机 EC 地址 0x0727 读取失败（判据按后端回报显示）";
+            Pl4UnitStatus.Text = WpfStrings.CmPl4ReadFailed;
         }
     }
 
@@ -1697,7 +1654,7 @@ public partial class CustomModeWindow : Window
         // 复位：清掉用户记录，之后 LM 不再自动下发。
         Pl4UnitAutoApply.Reset();
         UpdatePl4SavedHint();
-        Pl4UnitStatus.Text = "已恢复本机默认（" + (target ? "双倍" : "单倍") + " PL4 上限） · 之后不再自动下发";
+        Pl4UnitStatus.Text = WpfStrings.CmPl4Restored + (target ? WpfStrings.CmPl4Double : WpfStrings.CmPl4Single) + WpfStrings.CmPl4FromSuffix;
     }
 
     private void Pl4UnitSwitch_Changed(object sender, RoutedEventArgs e)
@@ -1761,7 +1718,7 @@ public partial class CustomModeWindow : Window
             Pl4Slider.Value = Math.Clamp(Pl4Slider.Value * ratio, 5, maxNew);
             _pl4Unit = newUnit;
         }
-        WpfBackend.SetPl4UnitDouble(target);
+        L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram?.SetPl4UnitDouble(target);
         RefreshPl4Readback(detail + " · ");
         if (!_pl4DefaultRestoring)
         {
@@ -1860,21 +1817,7 @@ public partial class CustomModeWindow : Window
             DbSlider.Opacity = DbSlider.IsEnabled ? 1.0 : 0.45;
         }
     }
-	private void TccSwitch_Changed(object sender, RoutedEventArgs e) { ApplyTccEnabledState(); MarkDirty(); }
-
-	/// <summary>温度墙开关关掉时滑块跟着置灰（只设 IsEnabled 在自定义样式上不加透明度，看着还是可拖）。</summary>
-	private void ApplyTccEnabledState()
-	{
-		if (TccSlider == null || TccSwitch == null)
-		{
-			return;
-		}
-
-		bool on = TccSwitch.IsChecked == true;
-		TccSlider.IsEnabled = on;
-		TccSlider.IsHitTestVisible = on;
-		TccSlider.Opacity = on ? 1.0 : 0.4;
-	}
+    private void TccSwitch_Changed(object sender, RoutedEventArgs e) { if (TccSlider != null && TccSwitch != null) TccSlider.IsEnabled = TccSwitch.IsChecked == true; MarkDirty(); }
     private void GpuOcSwitch_Changed(object sender, RoutedEventArgs e) { bool on = GpuOcSwitch?.IsChecked == true; if (CoreOffsetSlider != null) CoreOffsetSlider.IsEnabled = on; if (MemoryOffsetSlider != null) MemoryOffsetSlider.IsEnabled = on; MarkDirty(); }
     private void GpuPowerLimit_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) { if (GpuPowerLimitText != null) GpuPowerLimitText.Text = ((int)e.NewValue).ToString(); }
     private void FanDelay_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) { if (FanDelayText != null) FanDelayText.Text = ((int)e.NewValue).ToString(); }
@@ -2086,7 +2029,7 @@ public partial class CustomModeWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "EC 自定义应用失败：" + ex.GetType().Name + " " + ex.Message;
+            StatusText.Text = WpfStrings.CmEcApplyFailed + ex.GetType().Name + " " + ex.Message;
         }
         finally
         {
