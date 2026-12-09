@@ -1662,6 +1662,8 @@ internal static class WpfBackend
     // ── 平台事实 ────────────────────────────────────────────────────────
     /// <summary>CPU 是否缺少可用核显（设置页判据）。</summary>
     internal static bool CpuLacksIgpuSilicon => MechrevoLite.Hardware.CpuVendor.LacksIgpuSilicon;
+    internal static void MarkEcKeyboardActive() => MechrevoLite.Hardware.GcuEcKeyboard.MarkActive();
+    internal static bool IsDeclaredAbsent(string feature) => MechrevoLite.Hardware.FeatureVisibility.IsDeclaredAbsent(feature);
     /// <summary>PawnIO 安装状态。</summary>
     internal static (bool Installed, string Version) PawnIoStatus()
     {

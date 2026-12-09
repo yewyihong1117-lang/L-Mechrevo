@@ -145,6 +145,29 @@ public static class WpfStrings
     public static string WideBgToggleTip => L("显示/隐藏大窗口自定义背景图", "Show/hide the wide window custom background");
     public static string QuickMicLabel => L("麦克风", "Microphone");
 
+    // ── 23.8.7 设置界面恢复的卡片/开关（中文原样，英文补充）──
+    public static string KbdKindTitle => L("键盘灯类型纠偏", "Keyboard light type override");
+    public static string KbdKindHint => L("自动判断按 0x766 能力位与键盘设备区分；同机型高低配（单区 RGB / 白光）分不清时在这里指定。", "Auto uses the 0x766 capability bits and keyboard device; pick here when the same model has variants (single-zone RGB / white).");
+    public static string KbdKindAuto => L("自动判断", "Auto");
+    public static string KbdKindWhite => L("单区白光", "White only");
+    public static string KbdKindSingle => L("单区 RGB", "Single-zone RGB");
+    public static string KbdKindFour => L("四区 RGB", "Four-zone RGB");
+    public static string KbdKindPerKey => L("单键 RGB", "Per-key RGB");
+    public static string OverlayItemsTitle => L("显示项目（逐项可调）", "Overlay items (per-item)");
+    public static string OverlayGpuRow => L("GPU 行", "GPU row");
+    public static string OverlayCpuRow => L("CPU 行", "CPU row");
+    public static string OverlayBatteryRow => L("电池行", "Battery row");
+    public static string OverlayItemTemp => L("温度", "Temp");
+    public static string OverlayItemFreq => L("频率", "Freq");
+    public static string OverlayItemRpm => L("转速", "RPM");
+    public static string OverlayItemDuty => L("占空", "Duty");
+    public static string OverlayItemPower => L("功耗", "Power");
+    public static string OverlayItemUsage => L("占用", "Usage");
+    public static string OverlayItemVram => L("显存", "VRAM");
+    public static string OverlayItemRam => L("内存", "RAM");
+    public static string StartupUpdateCheck => L("启动时检查更新", "Check for updates on startup");
+    public static string EnabledOn => L("启用", "Enabled");
+
     public static string LightingKeyboard => Get("LightingKeyboard");
     public static string LightingStrip => Get("LightingStrip");
     public static string LightingLogo => Get("LightingLogo");

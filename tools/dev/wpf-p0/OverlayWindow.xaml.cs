@@ -34,9 +34,59 @@ public readonly record struct OverlaySnapshot(
 
 public partial class OverlayWindow : Window
 {
+    internal const int ItemCpuTemp = 1;
+    internal const int ItemCpuFreq = 2;
+    internal const int ItemCpuRpm = 4;
+    internal const int ItemCpuDuty = 8;
+    internal const int ItemCpuPower = 16;
+    internal const int ItemCpuUsage = 32;
+    internal const int ItemCpuMemory = 64;
+    internal const int ItemGpuTemp = 128;
+    internal const int ItemGpuFreq = 256;
+    internal const int ItemGpuRpm = 512;
+    internal const int ItemGpuDuty = 1024;
+    internal const int ItemGpuPower = 2048;
+    internal const int ItemGpuUsage = 4096;
+    internal const int ItemGpuMemory = 8192;
+    internal const int ItemBattery = 16384;
+    internal const int ItemsAll = 32767;
+    internal const int ItemsMarker = 0x10000;
+    internal const int ItemsCpuRow = ItemCpuTemp | ItemCpuFreq | ItemCpuRpm | ItemCpuDuty | ItemCpuPower | ItemCpuUsage | ItemCpuMemory;
+    internal const int ItemsGpuRow = ItemGpuTemp | ItemGpuFreq | ItemGpuRpm | ItemGpuDuty | ItemGpuPower | ItemGpuUsage | ItemGpuMemory;
+    internal const int ItemsBasic = ItemCpuTemp | ItemCpuFreq | ItemCpuRpm | ItemCpuDuty | ItemGpuTemp | ItemGpuFreq | ItemGpuRpm | ItemGpuDuty;
+    internal const int ItemsSimple = ItemsBasic;
+    internal const int ItemsStandard = ItemsSimple | ItemCpuPower | ItemCpuUsage | ItemGpuPower | ItemGpuUsage | ItemCpuMemory;
+    internal const int ItemsFull = ItemsAll;
+
+    /// <summary>悬浮窗/设置界面任一侧改了逐项显示，另一边跟着同步。</summary>
+    internal static event Action<int>? ItemMaskChanged;
+
+    internal static int PresetFor(int mode) => mode >= 2 ? ItemsFull : mode >= 1 ? ItemsStandard : ItemsSimple;
+
+    internal static int ResolveSavedItems(int mode)
+    {
+        int raw = MechrevoLite.AppConfig.Get("overlay_items", -1);
+        if (raw < 0)
+        {
+            return PresetFor(mode);
+        }
+        if ((raw & ItemsMarker) != 0)
+        {
+            return raw & ItemsAll;
+        }
+        return raw & ItemsAll;
+    }
+
+    internal static int NearestPreset(int mask)
+    {
+        int body = mask & ~ItemBattery;
+        return body == ItemsFull ? 2 : body == ItemsStandard ? 1 : 0;
+    }
+
     private readonly Func<OverlaySnapshot> _provider;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private int _displayMode = 1;
+    private int _items = ItemsStandard;
     private Point _pressPoint;
     private bool _pressed;
     private bool _dragging;
@@ -51,6 +101,7 @@ public partial class OverlayWindow : Window
         try
         {
             _displayMode = Math.Clamp(MechrevoLite.AppConfig.Get("overlay_wpf_mode", 1), 0, 2);
+            _items = ResolveSavedItems(_displayMode);
             ApplyOverlayBackground(Math.Clamp(MechrevoLite.AppConfig.Get("overlay_opacity", 72), 30, 100));
             // 默认 2 秒（与 Core 采样泵、设置界面的默认值一致）。
         _timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(MechrevoLite.AppConfig.Get("overlay_interval_ms", 2000), 500, 10000));
@@ -58,6 +109,7 @@ public partial class OverlayWindow : Window
         catch
         {
             _displayMode = 1;
+            _items = ItemsStandard;
         }
         ApplyDisplayMode();
         SourceInitialized += (_, _) =>
@@ -124,7 +176,7 @@ public partial class OverlayWindow : Window
             // 无界 APU 没有独显（NoDgpu），但仍有 AMD 核显温度/频率/功耗，GPU 行必须显示。
             bool showGpu = L_Mechrevo.WpfP0.Services.WpfBackend.DgpuGeneration != MechrevoLite.Gpu.DgpuGenerationKind.NoDgpu
                 || L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsWujieSmuApu == true;
-            GpuRow.Visibility = showGpu ? Visibility.Visible : Visibility.Collapsed;
+            GpuRow.Visibility = (showGpu && (_items & ItemsGpuRow) != 0) ? Visibility.Visible : Visibility.Collapsed;
             GpuTempText.Text = FormatTemp(s.GpuTemp);
             GpuFreqText.Text = FormatFreq(s.GpuCoreFreq);
             GpuFanText.Text = FormatFan(s.GpuFanRpm, s.GpuFanDuty);
@@ -185,7 +237,7 @@ public partial class OverlayWindow : Window
 
     private void UpdateBatteryVisibility()
     {
-        bool showBattery = !_acOnline;
+        bool showBattery = !_acOnline && Has(ItemBattery);
         BatteryPanel.Visibility = showBattery ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -329,20 +381,37 @@ public partial class OverlayWindow : Window
     {
         bool standard = _displayMode >= 1;
         bool complete = _displayMode >= 2;
-        Visibility standardVisibility = standard ? Visibility.Visible : Visibility.Collapsed;
-        Visibility completeVisibility = complete ? Visibility.Visible : Visibility.Collapsed;
 
-        GpuPowerText.Visibility = standardVisibility;
-        GpuUsageText.Visibility = standardVisibility;
-        GpuUsageBar.Visibility = standardVisibility;
-        GpuMemoryText.Visibility = completeVisibility;
-        GpuMemoryBar.Visibility = completeVisibility;
-        CpuPowerText.Visibility = standardVisibility;
-        CpuUsageText.Visibility = standardVisibility;
-        CpuUsageBar.Visibility = standardVisibility;
-        CpuMemoryText.Visibility = completeVisibility;
-        CpuMemoryBar.Visibility = completeVisibility;
+        SetItemVisible(GpuTempText, Has(ItemGpuTemp));
+        SetItemVisible(GpuFreqText, Has(ItemGpuFreq));
+        SetItemVisible(GpuFanText, Has(ItemGpuRpm) || Has(ItemGpuDuty));
+        SetItemVisible(GpuPowerText, standard && Has(ItemGpuPower));
+        SetItemVisible(GpuUsageText, standard && Has(ItemGpuUsage));
+        SetItemVisible(GpuUsageBar, standard && Has(ItemGpuUsage));
+        SetItemVisible(GpuMemoryText, complete && Has(ItemGpuMemory));
+        SetItemVisible(GpuMemoryBar, complete && Has(ItemGpuMemory));
+        SetItemVisible(CpuTempText, Has(ItemCpuTemp));
+        SetItemVisible(CpuFreqText, Has(ItemCpuFreq));
+        SetItemVisible(CpuFanText, Has(ItemCpuRpm) || Has(ItemCpuDuty));
+        SetItemVisible(CpuPowerText, standard && Has(ItemCpuPower));
+        SetItemVisible(CpuUsageText, standard && Has(ItemCpuUsage));
+        SetItemVisible(CpuUsageBar, standard && Has(ItemCpuUsage));
+        SetItemVisible(CpuMemoryText, complete && Has(ItemCpuMemory));
+        SetItemVisible(CpuMemoryBar, complete && Has(ItemCpuMemory));
         UpdateBatteryVisibility();
+    }
+
+    private bool Has(int bit) => (_items & bit) != 0;
+
+    private static void SetItemVisible(UIElement element, bool visible)
+        => element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>设置界面/本窗口改逐项显示后统一应用；并通知另一侧同步勾选。</summary>
+    internal void ApplyItemMask(int mask)
+    {
+        _items = mask & ItemsAll;
+        ApplyDisplayMode();
+        ItemMaskChanged?.Invoke(_items);
     }
 
     private void CycleDisplayMode()

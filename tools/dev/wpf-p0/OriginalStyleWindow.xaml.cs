@@ -82,6 +82,10 @@ public partial class OriginalStyleWindow : Window
 
     /// <summary>控制模式卡片的判定依据，仅用于诊断日志。</summary>
     internal string ControlModeCardReason => L_Mechrevo.WpfP0.Services.WpfBackend.ControlModeSwitchReason;
+
+    /// <summary>机型声明：没有灯带 / Logo 灯通道时，设置里的对应卡片与通道下拉都不出现。</summary>
+    internal bool LightbarDeclaredNone => L_Mechrevo.WpfP0.Services.WpfBackend.IsDeclaredAbsent("lightbar");
+    internal bool LogoDeclaredNone => L_Mechrevo.WpfP0.Services.WpfBackend.IsDeclaredAbsent("logoLight");
     private bool _overlayPreloaded;
     private bool _appClosing;
     private bool _gpuBootChecksStarted;
@@ -2630,6 +2634,20 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     {
         EnsureOverlayWindow();
         _overlayWindow?.ApplyAppearance(opacity, mode, intervalMs, resetPosition);
+    }
+
+    /// <summary>设置界面勾选/取消悬浮窗逐项显示：落配置并同步给悬浮窗。</summary>
+    internal void ApplyOverlayItems(int mask)
+    {
+        try
+        {
+            MechrevoLite.AppConfig.Set("overlay_items", mask | OverlayWindow.ItemsMarker);
+            MechrevoLite.AppConfig.Flush();
+        }
+        catch
+        {
+        }
+        _overlayWindow?.ApplyItemMask(mask);
     }
 
     private void ToggleTrayOverlay()
