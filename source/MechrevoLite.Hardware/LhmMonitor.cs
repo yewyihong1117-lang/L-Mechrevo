@@ -55,6 +55,8 @@ public class LhmMonitor : IDisposable
 	public float? CpuClockMhz { get; private set; }
 
 	public float? GpuPower { get; private set; }
+
+	internal bool GpuHardwareSeen => GpuPower.HasValue;
 	// AMD APU 核显功耗源/冻结判据（只读；NVIDIA 路径不变）
 	private static int _gpuPowerStableCount;
 

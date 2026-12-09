@@ -682,7 +682,7 @@ public partial class SettingsWindow : Window
                 string Show(string v) => (v == "0") ? WpfStrings.L("不限制", "no limit") : (v + " MHz");
                 allUnlimited = parts[0] == "0" && parts[1] == "0";
                 text = WpfStrings.L("插电 ", "AC ") + Show(parts[0])
-                    + WpfStrings.L(" · 离电 ", " · DC ") + Show(parts[1]);
+                    + WpfStrings.L(" · 离电 ", " · Bat ") + Show(parts[1]);
             }
         }
         string suffix = allUnlimited

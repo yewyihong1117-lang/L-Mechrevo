@@ -74,6 +74,12 @@ internal static class FanWriter
 		_vendorEnabled = true;
 	}
 
+	internal static bool TakeoverWriteAllowed(out string reason)
+	{
+		reason = "";
+		return true;
+	}
+
 	/// <summary>⭐ 上次成功的通道（None = 还没成功过）✅</summary>
 	internal static FanWriteChannel PreferredChannel => _preferred;
 

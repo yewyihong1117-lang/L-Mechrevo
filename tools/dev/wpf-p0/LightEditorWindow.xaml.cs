@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows;
 using System.Windows.Controls;
@@ -801,15 +801,15 @@ public partial class LightEditorWindow : Window
         if (Owner is OriginalStyleWindow owner)
         {
             await owner.TriggerWelcomeEffectAsync("迷你窗");
-            StatusText.Text = "迎宾灯效已触发";
+            StatusText.Text = WpfStrings.LightWelcomeTriggered;
             return;
         }
         if (!await L_Mechrevo.WpfP0.Services.WpfBackend.TriggerWelcomeAsync("迷你窗"))
         {
-            StatusText.Text = "迎宾灯效仅支持 GCU 键盘";
+            StatusText.Text = WpfStrings.LightWelcomeGcuOnly;
             return;
         }
-        StatusText.Text = "迎宾灯效已触发";
+        StatusText.Text = WpfStrings.LightWelcomeTriggered;
     }
 
     private void Color_Click(object sender, RoutedEventArgs e)

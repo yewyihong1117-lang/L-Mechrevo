@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -140,7 +140,7 @@ internal sealed class QuickSwitchService : IQuickSwitchService
         if (string.Equals(key, "micmute", StringComparison.OrdinalIgnoreCase)
             && label.Contains("静音", StringComparison.Ordinal))
         {
-            return "麦克风";
+            return WpfStrings.QuickMicLabel;
         }
         return label;
     }

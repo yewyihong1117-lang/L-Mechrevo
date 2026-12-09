@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using L_Mechrevo.WpfP0.Services;
+using L_Mechrevo.WpfP0.Resources;
 
 namespace L_Mechrevo.WpfP0;
 
@@ -28,7 +29,7 @@ public partial class WaterCoolerCurveWindow : Window
     private void SetPreset(string name)
     {
         CurveCanvas.Load(WaterCoolerCurve.Preset(name));
-        StatusText.Text = "已载入模板，点“应用”后生效";
+        StatusText.Text = WpfStrings.WcLoadedTemplate;
     }
 
     private void PresetStandard_Click(object sender, RoutedEventArgs e) => SetPreset("standard");
@@ -39,7 +40,7 @@ public partial class WaterCoolerCurveWindow : Window
     private void Restore_Click(object sender, RoutedEventArgs e)
     {
         CurveCanvas.Load(WaterCoolerCurve.DefaultPoints);
-        StatusText.Text = "已恢复默认曲线，点“应用”后生效";
+        StatusText.Text = WpfStrings.WcRestoredDefault;
     }
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
@@ -49,7 +50,7 @@ public partial class WaterCoolerCurveWindow : Window
         {
             if (_routing == null)
             {
-                StatusText.Text = "水冷未连接或不是 BLE 直连";
+                StatusText.Text = WpfStrings.WcNotConnected;
                 return;
             }
             bool ok = await _routing.SetCurveAsync(points,
@@ -59,7 +60,7 @@ public partial class WaterCoolerCurveWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "应用失败：" + ex.Message;
+            StatusText.Text = WpfStrings.WcApplyFailed + ex.Message;
         }
     }
 
@@ -94,7 +95,7 @@ public partial class WaterCoolerCurveWindow : Window
     private void Unbind_Click(object sender, RoutedEventArgs e)
     {
         _routing?.UnbindDevice();
-        StatusText.Text = "已解除绑定；重新连接后才会重新选择水冷";
+        StatusText.Text = WpfStrings.WcUnboundMessage;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

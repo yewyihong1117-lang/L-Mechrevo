@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 ﻿using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -94,7 +94,8 @@ public partial class OriginalStyleWindow : Window
     private CustomModeWindow? _customModeWindow;
     private readonly DispatcherTimer _lightingIdleTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     // 小窗传感器读数：250 ms 问一次共享快照，只有"快照真的变了"才更新那两行（不挂 2 s 的整页心跳）。
-    private readonly DispatcherTimer _miniSensorTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    // 小窗传感器读数：SequentialPoller 每 250 ms 问一次共享快照，只有"快照真的变了"才更新那两行。
+    private SequentialPoller? _miniSensorPoller;
     private L_Mechrevo.WpfP0.Services.SensorSnapshot? _lastMiniSnapshot;
     private long _miniLastPushTick;
     private bool _lightingIdleSuspended;
@@ -239,8 +240,9 @@ public partial class OriginalStyleWindow : Window
     private long _chargeLimitChannelProbeTick;
     private BackendProbe? _backendProbe;
     private PerformanceKeyService? _performanceKey;
-    // 托盘/后台默认 2s；悬浮窗打开时临时提到 1s。
-    private readonly DispatcherTimer _backendTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+    // 托盘/后台默认 2s；悬浮窗打开时临时提到 1s。轮询体在后台线程，UI 只收结果。
+    private SequentialPoller? _backendPoller;
+    private TimeSpan _backendPollInterval = TimeSpan.FromSeconds(2);
     // GCU 性能键兜底：不依赖界面可见性/ACPI 事件，700ms 观察实际档位。
     private readonly DispatcherTimer _gcuModeOsdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly DispatcherTimer _miniHeightSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
@@ -380,27 +382,8 @@ public partial class OriginalStyleWindow : Window
         _gcuModeOsdTimer.Start();
         LockKeyOsdService.Changed += OnLockKeyChanged;
         MechrevoLite.Helpers.RadioSwitch.StateChanged += OnRadioStateChanged;
-        _backendTimer.Tick += (_, _) =>
-        {
-            if (_backendProbe == null)
-            {
-                return;
-            }
-            // 离电档位灰态：纯属性赋值，2s 一次代价可忽略（窗口不可见时也要保持正确）。
-            ApplyPerfBatteryLock();
-            bool consumer = HasVisibleSensorConsumer();
-            ApplySensorDemandState(consumer);
-            if (!consumer)
-            {
-                _trayIcon?.SetTooltip("L-Mechrevo");
-                L_Mechrevo.WpfP0.Services.MemoryTrimService.TrimIfIdle(idle: true);
-                return;
-            }
-            using (UiTrace.Phase("mini-tick"))
-            {
-                RefreshFromBackend();
-            }
-        };
+        // 状态/EC 心跳：单泵顺序执行（上一拍未完成则跳过），实际工作仍回到 UI 线程应用。
+        _backendPoller = new SequentialPoller(TimeSpan.FromSeconds(2), TickBackendAsync);
         _lightingIdleTimer.Tick += (_, _) => CheckLightingIdle();
         _lightingIdleTimer.Start();
         _backendRetryTimer.Tick += async (_, _) =>
@@ -425,7 +408,13 @@ public partial class OriginalStyleWindow : Window
             {
                 bool consumer = HasVisibleSensorConsumer();
                 ApplySensorDemandState(consumer);
-                if (!consumer)
+                if (consumer)
+                {
+                    // 恢复可见/从托盘唤出：立刻补一拍，不等下一个 1~2 s 周期。
+                    _backendPoller?.Poke();
+                    _miniSensorPoller?.Poke();
+                }
+                else
                 {
                     L_Mechrevo.WpfP0.Services.MemoryTrimService.TrimIfIdle(idle: true);
                 }
@@ -433,7 +422,8 @@ public partial class OriginalStyleWindow : Window
         };
         Closed += (_, _) =>
         {
-            _backendTimer.Stop();
+            _backendPoller?.Stop();
+            _miniSensorPoller?.Stop();
             ApplySensorDemandState(consumer: false);
             _backendRetryTimer.Stop();
             _lightingIdleTimer.Stop();
@@ -600,8 +590,8 @@ public partial class OriginalStyleWindow : Window
             _ = Dispatcher.BeginInvoke(new Action(() => _ = ConnectBackendAsync()), System.Windows.Threading.DispatcherPriority.Background);
             _ = RestoreFanBoostQuickOnStartupAsync();
             // 小窗读数自己的节拍：只读传感器缓存快照，不跟着 2 s 的整页心跳走。
-            _miniSensorTimer.Tick += (_, _) => PumpMiniSensorLines();
-            _miniSensorTimer.Start();
+            _miniSensorPoller = new SequentialPoller(TimeSpan.FromMilliseconds(250), TickMiniSensorsAsync);
+            _miniSensorPoller.Start();
             // 静默开机启动只驻留托盘，不在这里弹宽屏；否则会出现“宽屏一闪又消失”。
             if (!L_Mechrevo.WpfP0.Services.StartupPopupGate.IsStartupLaunch
                 && string.Equals(AppConfig.GetString("last_window_mode"), "wide", StringComparison.OrdinalIgnoreCase))
@@ -3459,7 +3449,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             }
             else
             {
-                XingyaoChargeStatus.Text = "PMC2 读取失败：" + xyDetail + "（可点「保存阈值」尝试写入）";
+                XingyaoChargeStatus.Text = WpfStrings.XingyaoPmc2ReadFailed + xyDetail + WpfStrings.XingyaoPmc2WriteHint;
             }
         }
         catch (Exception ex)
@@ -3468,7 +3458,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 XingyaoChargeRow.Visibility = Visibility.Visible;
                 XingyaoChargeStatus.Visibility = Visibility.Visible;
-                XingyaoChargeStatus.Text = "PMC2 状态读取异常：" + ex.GetType().Name;
+                XingyaoChargeStatus.Text = WpfStrings.XingyaoPmc2StatusError + ex.GetType().Name;
             }
         }
     }
@@ -3481,7 +3471,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 || !int.TryParse(XingyaoChargeHighBox.Text.Trim(), out int t2)
                 || t1 < 0 || t1 > 100 || t2 < 0 || t2 > 100)
             {
-                XingyaoChargeStatus.Text = "星耀限充参数必须是 0–100 的整数";
+                XingyaoChargeStatus.Text = WpfStrings.XingyaoChargeRangeInvalid;
                 return;
             }
             bool enabled = XingyaoChargeEnable.IsChecked == true;
@@ -3491,12 +3481,12 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 return (applied, d);
             });
             XingyaoChargeStatus.Text = detail;
-            StatusText.Text = ok ? "星耀充电上限已下发" : "星耀充电上限下发失败";
+            StatusText.Text = ok ? WpfStrings.XingyaoChargeSent : WpfStrings.XingyaoChargeSendFailed;
             Logger.WriteError("[xingyao-pmc2] " + detail);
         }
         catch (Exception ex)
         {
-            XingyaoChargeStatus.Text = "星耀充电上限异常：" + ex.GetType().Name + " " + ex.Message;
+            XingyaoChargeStatus.Text = WpfStrings.XingyaoChargeError + ex.GetType().Name + " " + ex.Message;
         }
     }
 
@@ -3513,17 +3503,17 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             if (ok)
             {
                 XingyaoChargeEnable.IsChecked = false;
-                StatusText.Text = "星耀充电限充已恢复默认";
+                StatusText.Text = WpfStrings.XingyaoChargeRestored;
             }
             else
             {
-                StatusText.Text = "星耀充电限充恢复失败";
+                StatusText.Text = WpfStrings.XingyaoChargeRestoreFailed;
             }
             Logger.WriteError("[xingyao-pmc2] " + detail);
         }
         catch (Exception ex)
         {
-            XingyaoChargeStatus.Text = "星耀恢复默认异常：" + ex.GetType().Name + " " + ex.Message;
+            XingyaoChargeStatus.Text = WpfStrings.XingyaoRestoreError + ex.GetType().Name + " " + ex.Message;
         }
     }
 
@@ -3696,7 +3686,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
         catch (Exception ex)
         {
-            ChargeLimitStatus.Text = "恢复默认失败：" + ex.GetType().Name + " " + ex.Message;
+            ChargeLimitStatus.Text = WpfStrings.RestoreDefaultFailed + ex.GetType().Name + " " + ex.Message;
         }
         finally
         {
@@ -4220,7 +4210,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 Logger.WriteError("[xingyao-mode] " + (applied ? "OK" : "FAIL") + "：" + xyDetail);
                 if (!applied)
                 {
-                    StatusText.Text = "[星耀] " + xyDetail;
+                    StatusText.Text = WpfStrings.XingyaoStatusPrefix + xyDetail;
                 }
                 result = applied ? L_Mechrevo.WpfP0.Services.WpfBackend.ModeResultOk : L_Mechrevo.WpfP0.Services.WpfBackend.ModeResultFailed;
             }
@@ -5652,7 +5642,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             _ = RestorePerfModeOnStartupAsync();
             _ = RestoreGpuOverclockOnStartupAsync();
             _backendRetryTimer.Stop();
-            _backendTimer.Start();
+            _backendPoller?.Start();
             Logger.WriteError("[gcu-ec] GCU 不可用 ⇒ 启动 EC-only 首页"
                 + "（来源=" + L_Mechrevo.WpfP0.Services.WpfBackend.EcModeReason + "）");
             try { Logger.WriteLine("[hotkey] EC-only 启动 ⇒ 按键上报=" + L_Mechrevo.WpfP0.Services.WpfBackend.GcuTryEnableHotkeyNotify()); } catch { }
@@ -6392,7 +6382,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
         else
         {
-            StatusText.Text = "EC 模式只支持开/关/自动";
+            StatusText.Text = WpfStrings.EcOnlyOnOffAuto;
             return;
         }
         _igpuSavingBusy = true;
@@ -6407,10 +6397,10 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 if (closable.Count > 0)
                 {
                     string names = string.Join("\n", closable.Select(static app => app.ProcessName));
-                    if (MessageBox.Show("独显存在占用：\n\n" + names + "\n\n是否强制开启核显省电？",
+                    if (MessageBox.Show(WpfStrings.IgpuBusyPrefix + names + WpfStrings.IgpuForcePrompt,
                             "L-Mechrevo", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     {
-                        StatusText.Text = "已取消：未强制开启核显省电";
+                        StatusText.Text = WpfStrings.IgpuForceCancelled;
                         return;
                     }
                     L_Mechrevo.WpfP0.Services.WpfBackend.IgpuKillClosableOccupants(out _);
@@ -6681,7 +6671,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
         if (mode == 0 && L_Mechrevo.WpfP0.Services.WpfBackend.CanOfferIgpuOnlyIfKnown != true)
         {
-            StatusText.Text = "本机不支持纯核显模式";
+            StatusText.Text = WpfStrings.IgpuOnlyUnsupported;
             RefreshFromBackend();
             return;
         }
@@ -6779,9 +6769,9 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 ApplyBatteryModeHighlight(mode);
                 StatusText.Text = mode switch
                 {
-                    1 => "平衡模式：充电 80%",
-                    2 => "健康模式：充电 60%",
-                    _ => "长效模式：不限制充电"
+                    1 => WpfStrings.BatteryStatusBalanced,
+                    2 => WpfStrings.BatteryStatusHealth,
+                    _ => WpfStrings.BatteryStatusLongLife
                 };
             }
             else
@@ -6813,9 +6803,9 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 ApplyBatteryModeHighlight(mode);
                 StatusText.Text = mode switch
                 {
-                    1 => "平衡模式：充电 80%",
-                    2 => "工作站模式：充电 60%",
-                    _ => "长效模式：不限制充电"
+                    1 => WpfStrings.BatteryStatusBalanced,
+                    2 => WpfStrings.BatteryStatusWorkstation,
+                    _ => WpfStrings.BatteryStatusLongLife
                 };
             }
             else
@@ -6857,9 +6847,9 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 ApplyBatteryModeHighlight(mode);
                 StatusText.Text = mode switch
                 {
-                    1 => "平衡模式：充电 80%",
-                    2 => "工作站模式：充电 60%",
-                    _ => "长效模式：不限制充电"
+                    1 => WpfStrings.BatteryStatusBalanced,
+                    2 => WpfStrings.BatteryStatusWorkstation,
+                    _ => WpfStrings.BatteryStatusLongLife
                 };
             }
             else
@@ -6935,13 +6925,13 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 L_Mechrevo.WpfP0.Services.WpfBackend.StartChargeModeWatch(reassertMode);
                 string baseText = mode switch
                 {
-                    1 => "平衡模式：充电 80%",
-                    2 => "工作站模式：充电 60%",
-                    _ => "长效模式：不限制充电"
+                    1 => WpfStrings.BatteryStatusBalanced,
+                    2 => WpfStrings.BatteryStatusWorkstation,
+                    _ => WpfStrings.BatteryStatusLongLife
                 };
             // 本机没有 GCU 通道时不是失败（档位已由 EC 写入），只有 GCU 在却发布失败才提示。
             StatusText.Text = align == L_Mechrevo.WpfP0.Services.WpfBackend.BatteryAlignResult.Failed
-                ? baseText + "（后端未确认该档）" : baseText;
+                ? baseText + WpfStrings.BatteryBackendUnconfirmed : baseText;
             }
             else
             {
@@ -7461,11 +7451,12 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             if (title == WpfStrings.QuickGroupSleep)
             {
                 Grid headerRow = new Grid { Margin = new Thickness(0, 8, 0, 2) };
-                headerRow.Children.Add(new TextBlock { Text = QuickSwitchService.GroupTitle(title), Style = (Style)FindResource("MutedText"), FontSize = 10 });
+                headerRow.Children.Add(new TextBlock { Text = QuickSwitchService.GroupTitle(title), Style = (Style)FindResource("MutedText"), FontSize = 10, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 80, 0) });
                 StackPanel scope = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
                 bool scopeAc = AppConfig.Get("sleep_scope_ac", 1) != 0;
-                ToggleButton ac = new ToggleButton { Content = "插电", Style = (Style)FindResource("SmallSegment"), IsChecked = scopeAc, Tag = "ac", Margin = new Thickness(0, 0, 4, 0), Height = 24, FontSize = 11 };
-                ToggleButton dc = new ToggleButton { Content = "离电", Style = (Style)FindResource("SmallSegment"), IsChecked = !scopeAc, Tag = "dc", Height = 24, FontSize = 11 };
+                // 仅改可见文案：Tag 仍为 "ac"/"dc"，SleepScope_Click 与后端电源档位逻辑不变。
+                ToggleButton ac = new ToggleButton { Content = "AC", Style = (Style)FindResource("SmallSegment"), IsChecked = scopeAc, Tag = "ac", ToolTip = WpfStrings.L("已插电（AC）", "Plugged in (AC)"), Padding = new Thickness(0), Width = 36, Margin = new Thickness(0, 0, 4, 0), Height = 24, FontSize = 11 };
+                ToggleButton dc = new ToggleButton { Content = "Bat", Style = (Style)FindResource("SmallSegment"), IsChecked = !scopeAc, Tag = "dc", ToolTip = WpfStrings.L("使用电池（DC）", "On battery (DC)"), Padding = new Thickness(0), Width = 36, Height = 24, FontSize = 11 };
                 ac.Click += SleepScope_Click;
                 dc.Click += SleepScope_Click;
                 scope.Children.Add(ac);
@@ -7483,7 +7474,18 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                     Margin = new Thickness(0, 8, 0, 2)
                 });
             }
-            UniformGrid grid = new UniformGrid { Columns = 3, Margin = new Thickness(0) };
+            // 英文开关名比中文长（如 "Network off in sleep"）：长标签降到 2 列，避免文字溢出/被相邻开关裁掉。
+            // 中文标签短，仍保持原来的 3 列布局不变。
+            int columns = 3;
+            foreach (CheckBox box in visible)
+            {
+                if ((box.Content as string)?.Length > 14)
+                {
+                    columns = 2;
+                    break;
+                }
+            }
+            UniformGrid grid = new UniformGrid { Columns = columns, Margin = new Thickness(0) };
             foreach (CheckBox box in visible)
             {
                 box.Click += MoreSwitch_Click;
@@ -7524,7 +7526,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 }
             }
         }
-        StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_45 + selected.Content;
+        StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_45
+            + (ac ? WpfStrings.L("插电", "AC") : WpfStrings.L("离电", "Bat"));
     }
 
     private async void MoreSwitch_Click(object sender, RoutedEventArgs e)
@@ -7771,14 +7774,49 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
     }
 
+    /// <summary>
+    /// 小窗状态心跳：轮询体在后台线程启动，UI 应用通过 DispatcherPriority.Background 排序，
+    /// 不再从定时器回调里直接抢 UI 线程；上一拍未完成时 SequentialPoller 直接跳过本拍。
+    /// </summary>
+    private async Task TickBackendAsync(CancellationToken token)
+    {
+        if (Dispatcher.HasShutdownStarted || _backendProbe == null)
+        {
+            return;
+        }
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (_backendProbe == null)
+            {
+                return;
+            }
+            // 离电档位灰态：纯属性赋值，低频也要保持正确。
+            ApplyPerfBatteryLock();
+            bool consumer = HasVisibleSensorConsumer();
+            ApplySensorDemandState(consumer);
+            if (!consumer)
+            {
+                // 没有可见消费者：暂停传感器/状态刷新，只留托盘提示与内存回收。
+                _trayIcon?.SetTooltip("L-Mechrevo");
+                L_Mechrevo.WpfP0.Services.MemoryTrimService.TrimIfIdle(idle: true);
+                return;
+            }
+            using (UiTrace.Phase("mini-tick"))
+            {
+                RefreshFromBackend();
+            }
+        }, DispatcherPriority.Background);
+    }
+
     private void UpdateBackendTimerInterval()
     {
         TimeSpan interval = _overlayWindow?.IsVisible == true
             ? TimeSpan.FromSeconds(1)
             : TimeSpan.FromSeconds(2);
-        if (_backendTimer.Interval != interval)
+        _backendPollInterval = interval;
+        if (_backendPoller != null && _backendPoller.Interval != interval)
         {
-            _backendTimer.Interval = interval;
+            _backendPoller.Interval = interval;
         }
     }
 
@@ -8090,8 +8128,14 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         HighlightChecked(batteryButtons);
         if (ChargeLimitStatus != null && batteryMode >= 0)
         {
-            string modeName = batteryMode switch { 0 => "长效模式", 1 => "平衡模式", 2 => "工作站模式", _ => "未知" };
-            SetTextIfChanged(ChargeLimitStatus, "电池档位：" + modeName);
+            string modeName = batteryMode switch
+            {
+                0 => WpfStrings.BatteryProfileLongLife,
+                1 => WpfStrings.BatteryProfileBalanced,
+                2 => WpfStrings.BatteryProfileWorkstation,
+                _ => WpfStrings.BatteryProfileUnknown
+            };
+            SetTextIfChanged(ChargeLimitStatus, WpfStrings.BatteryProfilePrefix + modeName);
         }
         UpdateQuickTileStates();
         if (MoreGroupsPanel != null)
@@ -8114,29 +8158,57 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     /// </summary>
     /// <summary>小窗那两行传感器读数：独立节奏刷新，只读缓存快照，不跟整页心跳跑。</summary>
     /// <summary>小窗读数的节拍：快照没变就不写控件，另有 3 s 兜底。</summary>
-    private void PumpMiniSensorLines()
+    /// <summary>250 ms 传感器行节拍：快照在后台线程读，UI 只应用；隐藏时整拍跳过。</summary>
+    private async Task TickMiniSensorsAsync(CancellationToken token)
     {
         if (_services == null && _backendProbe == null)
         {
             return;
         }
+        SensorSnapshot snapshot;
         try
         {
-            L_Mechrevo.WpfP0.Services.SensorSnapshot snapshot = _services?.Sensors.Read()
-                ?? L_Mechrevo.WpfP0.Services.SensorSnapshot.Empty;
-            long now = Environment.TickCount64;
-            if (_lastMiniSnapshot != null && snapshot.Equals(_lastMiniSnapshot)
-                && now - _miniLastPushTick < 3000)
-            {
-                return;
-            }
-            _lastMiniSnapshot = snapshot;
-            _miniLastPushTick = now;
+            snapshot = await Task.Run(
+                () => _services?.Sensors.Read() ?? SensorSnapshot.Empty,
+                token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch
         {
+            snapshot = SensorSnapshot.Empty;
+        }
+        await Dispatcher.InvokeAsync(
+            () => PumpMiniSensorLines(snapshot),
+            DispatcherPriority.Background);
+    }
+
+    private void PumpMiniSensorLines()
+    {
+        PumpMiniSensorLines(_services?.Sensors.Read() ?? L_Mechrevo.WpfP0.Services.SensorSnapshot.Empty);
+    }
+
+    private void PumpMiniSensorLines(L_Mechrevo.WpfP0.Services.SensorSnapshot snapshot)
+    {
+        if (_services == null && _backendProbe == null)
+        {
             return;
         }
+        // 小窗隐藏/最小化时不刷传感器行；恢复可见时由 IsVisibleChanged 的 Poke 立即补一拍。
+        if (!IsVisible || WindowState == WindowState.Minimized)
+        {
+            return;
+        }
+        long now = Environment.TickCount64;
+        if (_lastMiniSnapshot != null && snapshot.Equals(_lastMiniSnapshot)
+            && now - _miniLastPushTick < 3000)
+        {
+            return;
+        }
+        _lastMiniSnapshot = snapshot;
+        _miniLastPushTick = now;
         RefreshMiniSensorLines();
     }
 
@@ -8710,7 +8782,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             ScheduleCapabilityWarmup();
             ShowFirstRunGuidesIfNeeded();
             StartSilentUpdateCheckIfAllowed();
-            _backendTimer.Start();
+            _backendPoller?.Start();
         }
         finally
         {
@@ -9585,7 +9657,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             if (_liquidLightCombo != null)
             {
                 _liquidLightCombo.Items.Clear();
-                _liquidLightCombo.Items.Add(new ComboBoxItem { Content = "未连接/不支持", Tag = "" });
+                _liquidLightCombo.Items.Add(new ComboBoxItem { Content = WpfStrings.NotConnectedUnsupported, Tag = "" });
                 _liquidLightCombo.SelectedIndex = 0;
                 _liquidLightCombo.IsEnabled = false;
             }
@@ -10364,7 +10436,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         string fetchedPath = System.IO.Path.Combine(IccHelper.OfficialIccDir, fetched.FileName);
         if (!System.IO.File.Exists(fetchedPath))
         {
-            StatusText.Text = "云端返回 ICC，但文件未落地：" + fetched.FileName;
+            StatusText.Text = WpfStrings.CloudIccNotSaved + fetched.FileName;
             return false;
         }
         AppConfig.Set("calib_factory_icc", fetched.FileName);
@@ -10376,7 +10448,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         IccHelper.EnsureFactoryIccBound();
         if (mode > 1 && IccHelper.FindStandardIcc(mode) == null)
         {
-            StatusText.Text = "云端校色包不包含当前档位对应的 ICC 文件。";
+            StatusText.Text = WpfStrings.CloudIccMissingMode;
             return false;
         }
         // 不在获取成功时重建界面：此时 calib_enabled 还是旧值，会把用户刚打开的开关刷回关闭。
@@ -11200,7 +11272,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             bool alwaysOn = seconds <= 0;
             if (!L_Mechrevo.WpfP0.Services.WpfBackend.XingyaoSetKeyboardSleepTimeout(alwaysOn, out string xyDetail))
             {
-                StatusText.Text = "星耀键盘睡眠设置失败：" + xyDetail;
+                StatusText.Text = WpfStrings.XingyaoKbdSleepFailed + xyDetail;
                 return;
             }
             AppConfig.Set("lighting_idle_seconds", seconds);

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,10 +26,11 @@ public partial class MainWindow : Window
     private string _lastStatusText = string.Empty;
     private string _lastStatusColor = string.Empty;
     private string _lastStatusTip = string.Empty;
-    private readonly DispatcherTimer _sensorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    // 传感器/状态心跳：SequentialPoller（PeriodicTimer + SemaphoreSlim）保证上一拍没跑完就跳过本拍。
+    private readonly SequentialPoller _sensorPoller;
     private readonly DispatcherTimer _interactionTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     // 性能卡片独立节奏：不跟 2 s 的整页 tick；250 ms 问一次共享快照，只有"快照真的变了"才重画。
-    private readonly DispatcherTimer _perfTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly SequentialPoller _perfPoller;
     private SensorSnapshot _lastPerfSnapshot = SensorSnapshot.Empty;
     private long _perfLastPushTick;
     private bool _dark = true;
@@ -153,10 +154,10 @@ public partial class MainWindow : Window
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         Closed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         ApplyPage("home");
-        _sensorTimer.Tick += (_, _) => RefreshSensors();
-        _sensorTimer.Start();
-        _perfTimer.Tick += (_, _) => PumpPerfCard();
-        _perfTimer.Start();
+        _sensorPoller = new SequentialPoller(TimeSpan.FromSeconds(2), TickWideSensorsAsync);
+        _sensorPoller.Start();
+        _perfPoller = new SequentialPoller(TimeSpan.FromMilliseconds(250), TickPerfCardAsync);
+        _perfPoller.Start();
         _interactionTimer.Tick += (_, _) =>
         {
             _interactionTimer.Stop();
@@ -173,11 +174,24 @@ public partial class MainWindow : Window
             {
                 ReleaseWideMouseCapture();
             }
+            else
+            {
+                // 恢复显示立刻补一拍，不用等下一个 2 s 周期。
+                _sensorPoller.Poke();
+            }
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                _sensorPoller.Poke();
+            }
         };
         Deactivated += (_, _) => ReleaseWideMouseCapture();
         Closed += (_, _) =>
         {
-            _sensorTimer.Stop();
+            _sensorPoller.Stop();
+            _perfPoller.Stop();
             _pageEvictionTimer.Stop();
             if (_switchingToMini || _owner == null)
             {
@@ -300,19 +314,52 @@ public partial class MainWindow : Window
         _interactionTimer.Start();
     }
 
+    /// <summary>一次性同步刷新（启动/交互结束等调用点）。</summary>
     private void RefreshSensors()
+    {
+        RefreshSensors(_owner?.Services?.Sensors.Read() ?? SensorSnapshot.Empty);
+    }
+
+    /// <summary>
+    /// 2 s 心跳：传感器快照在后台线程取，UI 只接受已算好的快照（Background 优先级，不抢输入/滚动）。
+    /// </summary>
+    private async Task TickWideSensorsAsync(CancellationToken token)
+    {
+        if (_owner == null)
+        {
+            return;
+        }
+        SensorSnapshot snapshot;
+        try
+        {
+            snapshot = await Task.Run(
+                () => _owner.Services?.Sensors.Read() ?? SensorSnapshot.Empty,
+                token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            snapshot = SensorSnapshot.Empty;
+        }
+        await Dispatcher.InvokeAsync(
+            () => RefreshSensors(snapshot),
+            DispatcherPriority.Background);
+    }
+
+    private void RefreshSensors(SensorSnapshot snapshot)
     {
         using IDisposable trace = L_Mechrevo.WpfP0.Services.UiTrace.Phase("wide-tick");
         if (_owner == null || L_Mechrevo.WpfP0.Services.WindowInteractionState.Active)
         {
             return;
         }
-        // ⭐ P0-3：宽屏也直接消费共享 ISensorService 快照（⛔ 不再经 WideSensors 读静态字段）；
-        //   未连接/异常 ⇒ Empty ⇒ 0，占位显示与原来的 ParseNumber("--") 一致 ✅
-        SensorSnapshot snapshot;
-        using (L_Mechrevo.WpfP0.Services.UiTrace.Phase("wide-snapshot"))
+        // 最小化/隐藏到托盘时不刷新；恢复可见时 StateChanged/IsVisibleChanged 会 Poke 补一拍。
+        if (!IsVisible || WindowState == WindowState.Minimized)
         {
-            snapshot = _owner.Services?.Sensors.Read() ?? SensorSnapshot.Empty;
+            return;
         }
 
         RefreshPerfCard(snapshot);
@@ -335,9 +382,40 @@ public partial class MainWindow : Window
     /// 性能卡片自己的节拍：快照没变就不重画（传感器泵 2.5 s 才换一次值，本地 CPU 温度 0.8 s），
     /// 另外每 3 s 兜一次，保证断开/重连这类"值没变但显示该变"的情况也能跟上。
     /// </summary>
+    /// <summary>250 ms 性能卡片节拍：快照在后台线程读，UI 只应用；隐藏时不跑（Tick 里再判一次）。</summary>
+    private async Task TickPerfCardAsync(CancellationToken token)
+    {
+        if (_owner == null)
+        {
+            return;
+        }
+        SensorSnapshot snapshot;
+        try
+        {
+            snapshot = await Task.Run(
+                () => _owner.Services?.Sensors.Read() ?? SensorSnapshot.Empty,
+                token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            snapshot = SensorSnapshot.Empty;
+        }
+        await Dispatcher.InvokeAsync(
+            () => PumpPerfCard(snapshot),
+            DispatcherPriority.Background);
+    }
+
     private void PumpPerfCard()
     {
-        SensorSnapshot snapshot = _owner?.Services?.Sensors.Read() ?? SensorSnapshot.Empty;
+        PumpPerfCard(_owner?.Services?.Sensors.Read() ?? SensorSnapshot.Empty);
+    }
+
+    private void PumpPerfCard(SensorSnapshot snapshot)
+    {
         long now = Environment.TickCount64;
         if (snapshot.Equals(_lastPerfSnapshot) && now - _perfLastPushTick < 3000)
         {
@@ -351,7 +429,7 @@ public partial class MainWindow : Window
     /// <summary>性能卡片（温度/占用/功耗/频率 + 风扇环 + 占空比）：只跟传感器快照，不跟着整页刷新跑。</summary>
     private void RefreshPerfCard(SensorSnapshot snapshot)
     {
-        if (_owner == null || !IsVisible)
+        if (_owner == null || !IsVisible || WindowState == WindowState.Minimized)
         {
             return;
         }
@@ -2439,7 +2517,7 @@ public partial class MainWindow : Window
     {
         CheckBox box = new()
         {
-            Content = WpfStrings.L("钉住充电门控（实验）", "Pin charge gate (experimental)"),
+            Content = WpfStrings.ChargeGatePinToggle_Content,
             Style = (Style)FindResource("HeaderSwitch"),
             Margin = new Thickness(0, 8, 0, 0),
             Visibility = sliderOn ? Visibility.Visible : Visibility.Collapsed
@@ -2805,7 +2883,7 @@ public partial class MainWindow : Window
         };
         Button pairButton = new()
         {
-            Content = "配对",
+            Content = WpfStrings.LqPair,
             Style = (Style)FindResource("FlatButton"),
             Padding = new Thickness(10, 4, 10, 4),
             Margin = new Thickness(0, 0, 8, 0),
@@ -2850,7 +2928,7 @@ public partial class MainWindow : Window
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         pumpThresholds.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        TextBlock startLabel = new() { Text = "启泵", Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        TextBlock startLabel = new() { Text = WpfStrings.LqPumpStart, Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         pumpThresholds.Children.Add(startLabel);
         _liquidPumpStartSlider = new Slider { Style = (Style)FindResource("RoundSlider"), Minimum = 30, Maximum = 90, Value = 55, IsSnapToTickEnabled = true, TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(_liquidPumpStartSlider, 1);
@@ -2858,7 +2936,7 @@ public partial class MainWindow : Window
         _liquidPumpStartValue = new TextBlock { Text = "55°C", Width = 46, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         Grid.SetColumn(_liquidPumpStartValue, 2);
         pumpThresholds.Children.Add(_liquidPumpStartValue);
-        TextBlock turboLabel = new() { Text = "狂暴", Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0) };
+        TextBlock turboLabel = new() { Text = WpfStrings.LqPumpMax, Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0) };
         Grid.SetColumn(turboLabel, 3);
         pumpThresholds.Children.Add(turboLabel);
         _liquidPumpTurboSlider = new Slider { Style = (Style)FindResource("RoundSlider"), Minimum = 35, Maximum = 100, Value = 90, IsSnapToTickEnabled = true, TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -2888,11 +2966,11 @@ public partial class MainWindow : Window
         curveActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         curveActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         curveActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _liquidCurveApplyButton = new Button { Content = "应用曲线", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        _liquidCurveApplyButton = new Button { Content = WpfStrings.LqApplyCurve, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         _liquidCurveApplyButton.Click += async (_, _) => await ApplyWideLiquidCurveAsync();
         Grid.SetColumn(_liquidCurveApplyButton, 1);
         curveActions.Children.Add(_liquidCurveApplyButton);
-        Button restore = new() { Content = "恢复默认", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4) };
+        Button restore = new() { Content = WpfStrings.RestoreDefault_Content, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4) };
         restore.Click += (_, _) =>
         {
             _liquidCurveCanvas?.Load(WaterCoolerCurve.DefaultPoints);
@@ -3112,7 +3190,7 @@ public partial class MainWindow : Window
                 if (_liquidLightCombo != null)
                 {
                     _liquidLightCombo.Items.Clear();
-                    _liquidLightCombo.Items.Add(new ComboBoxItem { Content = "未连接/不支持", Tag = "" });
+                    _liquidLightCombo.Items.Add(new ComboBoxItem { Content = WpfStrings.NotConnectedUnsupported, Tag = "" });
                     _liquidLightCombo.SelectedIndex = 0;
                     _liquidLightCombo.IsEnabled = false;
                 }
@@ -3380,7 +3458,7 @@ public partial class MainWindow : Window
     {
         Button welcome = new()
         {
-            Content = "触发迎宾灯效",
+            Content = WpfStrings.WelcomeTriggerButton,
             Style = (Style)FindResource("FlatButton"),
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 10, 0, 0)
@@ -3389,21 +3467,21 @@ public partial class MainWindow : Window
         {
             if (_owner == null)
             {
-                StatusText.Text = "迎宾灯效不可用";
+                StatusText.Text = WpfStrings.WelcomeUnavailable;
                 return;
             }
             await _owner.TriggerWelcomeEffectAsync("宽屏灯光页");
-            StatusText.Text = "迎宾灯效已触发";
+            StatusText.Text = WpfStrings.LightWelcomeTriggered;
         };
         StackPanel panel = new();
         panel.Children.Add(new TextBlock
         {
-            Text = "迎宾灯效",
+            Text = WpfStrings.LightWelcomeEffect,
             Style = (Style)FindResource("CardTitle")
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "触发一次 GCU 键盘迎宾效果；EC 单分区/白键盘不支持。",
+            Text = WpfStrings.WelcomeEffectTip,
             Style = (Style)FindResource("MutedText"),
             Margin = new Thickness(0, 6, 0, 0),
             TextWrapping = TextWrapping.Wrap

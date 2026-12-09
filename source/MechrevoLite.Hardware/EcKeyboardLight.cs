@@ -56,6 +56,13 @@ internal static class EcKeyboardLight
 	/// <summary>声明为“只有白光键盘”的机型：亮度只有 1~2 档，不能按单区 RGB 的那套（0~4 档 + 颜色）重放。</summary>
 	internal static bool IsWhiteOnly => DeclarationRuntime.Flag("keyboardBacklight", "whiteOnly");
 
+	/// <summary>厂商信箱白光键盘（声明 wmiWhite）。</summary>
+	internal static bool IsWmiWhite => DeclarationRuntime.Flag("keyboardBacklight", "wmiWhite");
+
+	/// <summary>声明表指定的亮度档数（未声明或无效时返回 0）。</summary>
+	internal static int DeclaredLevelsFromManifest =>
+		int.TryParse((DeclarationRuntime.Param("keyboardBacklight", "levels") ?? "").Trim(), out int n) && n > 0 ? n : 0;
+
 	/// <summary>写入后是否给触发字节发脉冲（声明 latch=0 表示该机型不发）。</summary>
 	internal static bool LatchEnabled => !string.Equals(
 		(DeclarationRuntime.Param("keyboardBacklight", "latch") ?? "").Trim(), "0", StringComparison.Ordinal);

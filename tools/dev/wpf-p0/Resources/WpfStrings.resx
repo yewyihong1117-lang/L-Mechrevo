@@ -3142,4 +3142,28 @@ Continue?</value>
   <data name="MainWindow_WideBgPickFirst" xml:space="preserve">
     <value>Select an image in Settings → Wide background image first</value>
   </data>
+  <data name="BatteryProfilePrefix" xml:space="preserve">
+    <value>Battery profile: </value>
+  </data>
+  <data name="BatteryProfileLongLife" xml:space="preserve">
+    <value>Long-life mode</value>
+  </data>
+  <data name="BatteryProfileBalanced" xml:space="preserve">
+    <value>Balanced mode</value>
+  </data>
+  <data name="BatteryProfileWorkstation" xml:space="preserve">
+    <value>Workstation mode</value>
+  </data>
+  <data name="BatteryProfileUnknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="ChargeGatePinToggle_Content" xml:space="preserve">
+    <value>Pin charge threshold (experimental)</value>
+  </data>
+  <data name="RestoreDefault_Content" xml:space="preserve">
+    <value>Restore default</value>
+  </data>
+  <data name="Enable_Content" xml:space="preserve">
+    <value>Enable</value>
+  </data>
 </root>

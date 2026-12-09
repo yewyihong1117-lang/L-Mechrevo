@@ -76,6 +76,8 @@ internal static class WujieSmuGate
 		return IsWujieApu() && SmuAvailability.IsReady;
 	}
 
+	internal static bool IsT14SmuAllowed() => false;
+
 	/// <summary>
 	/// ⭐ 星耀 AMD（XINGYAO / P916F）**窄判据**：星耀平台 + AMD + 无 NVIDIA 独显（不含 SMU 就绪）。
 	/// <para>与 <see cref="IsWujieApu" /> **互斥**：无界机型继续走原判据，星耀不改变

@@ -3142,4 +3142,28 @@ GCU：{0} · 宝龙达：{1} · 无界：{2}</value>
   <data name="MainWindow_WideBgPickFirst" xml:space="preserve">
     <value>先在设置 → 宽屏背景图里选择图片</value>
   </data>
+  <data name="BatteryProfilePrefix" xml:space="preserve">
+    <value>电池档位：</value>
+  </data>
+  <data name="BatteryProfileLongLife" xml:space="preserve">
+    <value>长效模式</value>
+  </data>
+  <data name="BatteryProfileBalanced" xml:space="preserve">
+    <value>平衡模式</value>
+  </data>
+  <data name="BatteryProfileWorkstation" xml:space="preserve">
+    <value>工作站模式</value>
+  </data>
+  <data name="BatteryProfileUnknown" xml:space="preserve">
+    <value>未知</value>
+  </data>
+  <data name="ChargeGatePinToggle_Content" xml:space="preserve">
+    <value>钉住充电门控（实验）</value>
+  </data>
+  <data name="RestoreDefault_Content" xml:space="preserve">
+    <value>恢复默认</value>
+  </data>
+  <data name="Enable_Content" xml:space="preserve">
+    <value>启用</value>
+  </data>
 </root>

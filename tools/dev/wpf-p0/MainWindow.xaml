@@ -1,4 +1,4 @@
-<Window xmlns:loc="clr-namespace:L_Mechrevo.WpfP0.Resources" x:Class="L_Mechrevo.WpfP0.MainWindow"
+﻿<Window xmlns:loc="clr-namespace:L_Mechrevo.WpfP0.Resources" x:Class="L_Mechrevo.WpfP0.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -95,7 +95,7 @@
     </Window.Resources>
 
     <Grid x:Name="RootContent">
-        <Image x:Name="BackgroundImage" Stretch="UniformToFill" Opacity="0.78" Visibility="Collapsed" />
+        <Image x:Name="BackgroundImage" Stretch="UniformToFill" Opacity="0.78" Visibility="Collapsed" CacheMode="BitmapCache" RenderOptions.BitmapScalingMode="LowQuality" />
         <Rectangle x:Name="BackgroundScrim" Fill="#99000000" Opacity="0.35" />
 
         <Grid Margin="0">
@@ -125,12 +125,12 @@
             <!-- 顶栏 -->
             <Grid Grid.Row="1" Margin="24,10,24,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock x:Name="WideBackendStatus" Text="● 未连接" FontSize="11" Foreground="#9BA6B5"
-                               Margin="0,0,14,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="后端连接状态" />
+                    <TextBlock x:Name="WideBackendStatus" Text="{x:Static loc:WpfStrings.NotConnectedBadge}" FontSize="11" Foreground="#9BA6B5"
+                               Margin="0,0,14,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="{x:Static loc:WpfStrings.BackendStatusTip}" />
                     <CheckBox x:Name="WideBackgroundToggle" Content="{x:Static loc:WpfStrings.BackgroundToggle_Content}"
                               Style="{StaticResource HeaderSwitch}" Margin="0,0,14,0" VerticalAlignment="Center"
                               Checked="WideBackgroundToggle_Changed" Unchecked="WideBackgroundToggle_Changed"
-                              ToolTip="显示/隐藏大窗口自定义背景图" />
+                              ToolTip="{x:Static loc:WpfStrings.WideBgToggleTip}" />
                     <Button Content="{x:Static loc:WpfStrings.MainWindow_Content_2}" x:Name="ThemeButton" Style="{StaticResource GhostButton}" Click="ThemeButton_Click" Margin="0,0,10,0" />
                     <Button Content="{x:Static loc:WpfStrings.MainWindow_Content}" Style="{StaticResource GhostButton}" Click="CompactButton_Click" Margin="0,0,10,0" />
                     <Border Background="#22000000" CornerRadius="10" Padding="10,7">

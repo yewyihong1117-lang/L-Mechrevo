@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -395,7 +395,7 @@ public partial class CustomModeWindow : Window
         "GPU 功耗上限", "风扇灵敏度", "GPU 核心偏移", "GPU 显存偏移", "STAPM 时间",
         "SMU 慢速功率", "SMU 慢速时间", "SMU 快速时间", "GPU 功耗限制", "CPU 温度墙开关",
         "GPU 动态加速开关", "风扇灵敏度开关", "GPU 超频开关", "Windows 电源模式", "电源计划",
-        "CPU 睿频模式", "风扇档", "屏幕刷新率", "处理器最大频率（插电）", "处理器最大频率（离电）"
+        "CPU 睿频模式", "风扇档", "屏幕刷新率", WpfStrings.L("处理器最大频率（插电）", "CPU max frequency (AC)"), WpfStrings.L("处理器最大频率（离电）", "CPU max frequency (Bat)")
     };
 
     /// <summary>列出与"已应用配置"不一致的项；没有可比的快照时退回通用文案。</summary>
@@ -416,7 +416,7 @@ public partial class CustomModeWindow : Window
                 changed.Add(SignatureLabels[i]);
             }
         }
-        return changed.Count == 0 ? generic : "有未应用修改：" + string.Join("、", changed);
+        return changed.Count == 0 ? generic : WpfStrings.CmDirtyPrefix + string.Join(WpfStrings.CmDirtySeparator, changed);
     }
 
     /// <summary>
@@ -994,7 +994,7 @@ public partial class CustomModeWindow : Window
             {
                 Pl4UnitSwitch.IsChecked = false;
                 Pl4UnitSwitch.IsEnabled = false;
-                Pl4UnitStatus.Text = "本机 EC 地址 0x0727 读取失败（判据按后端回报显示）";
+                Pl4UnitStatus.Text = WpfStrings.CmPl4ReadFailed;
                 if (open)
                 {
                     // 读不到就回落后端判据，不要沿用旧判据。
@@ -1561,7 +1561,7 @@ public partial class CustomModeWindow : Window
     /// <summary>本机 PL4 判据说明（不带裸 EC 术语，便于用户理解）。</summary>
     private static string Pl4StatusText(bool doubleUnit, byte raw)
     {
-        return "本机默认为" + (doubleUnit ? "双倍" : "单倍") + " PL4 上限 · 开关开解锁双倍上限 PL4 · 开关关关闭双倍 PL4 · EC地址 0x" + raw.ToString("X2");
+        return WpfStrings.CmPl4DefaultLine + (doubleUnit ? WpfStrings.CmPl4Double : WpfStrings.CmPl4Single) + WpfStrings.CmPl4DefaultMid + raw.ToString("X2");
     }
 
     private void RecordPl4Default(bool defaultDouble)
@@ -1626,7 +1626,7 @@ public partial class CustomModeWindow : Window
         }
         else
         {
-            Pl4UnitStatus.Text = "本机 EC 地址 0x0727 读取失败（判据按后端回报显示）";
+            Pl4UnitStatus.Text = WpfStrings.CmPl4ReadFailed;
         }
     }
 
@@ -1654,7 +1654,7 @@ public partial class CustomModeWindow : Window
         // 复位：清掉用户记录，之后 LM 不再自动下发。
         Pl4UnitAutoApply.Reset();
         UpdatePl4SavedHint();
-        Pl4UnitStatus.Text = "已恢复本机默认（" + (target ? "双倍" : "单倍") + " PL4 上限） · 之后不再自动下发";
+        Pl4UnitStatus.Text = WpfStrings.CmPl4Restored + (target ? WpfStrings.CmPl4Double : WpfStrings.CmPl4Single) + WpfStrings.CmPl4FromSuffix;
     }
 
     private void Pl4UnitSwitch_Changed(object sender, RoutedEventArgs e)
@@ -2029,7 +2029,7 @@ public partial class CustomModeWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "EC 自定义应用失败：" + ex.GetType().Name + " " + ex.Message;
+            StatusText.Text = WpfStrings.CmEcApplyFailed + ex.GetType().Name + " " + ex.Message;
         }
         finally
         {

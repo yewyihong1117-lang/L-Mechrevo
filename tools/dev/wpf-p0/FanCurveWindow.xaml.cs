@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -344,10 +344,10 @@ public partial class FanCurveWindow : Window
             GcuRespectiveCheck.IsChecked = hw.FanRespective;
             _syncingRespective = false;
             ApplyRespectiveVisual(hw.FanRespective);
-            StatusText.Text = "开启独立控制未生效（回读与请求不符）";
+            StatusText.Text = WpfStrings.FanIndependentIneffective;
             return;
         }
-        StatusText.Text = "已自动开启 CPU/GPU 独立控制";
+        StatusText.Text = WpfStrings.FanIndependentAutoOn;
         RespectiveStateChanged?.Invoke(true);
     }
 
@@ -388,7 +388,7 @@ public partial class FanCurveWindow : Window
             _syncingRespective = true;
             GcuRespectiveCheck.IsChecked = hw.FanRespective;
             _syncingRespective = false;
-            StatusText.Text = "切换独立控制失败：" + ex.Message;
+            StatusText.Text = WpfStrings.FanIndependentFailed + ex.Message;
         }
         finally
         {

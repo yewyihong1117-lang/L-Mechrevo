@@ -19,6 +19,132 @@ public static class WpfStrings
     public static string CloudIcc_Content => L("云端获取", "Get from cloud");
     public static string WujieFanTableLicense => L("Qxingyue/-14XA-Uniwill-EC- — 无界风扇 table 控制协议参考（无 LICENSE 文件）", "Qxingyue/-14XA-Uniwill-EC- - reference for the Wujie fan table control protocol (no LICENSE file)");
 
+    // 窄窗电池档位状态行：中文原样，非中文界面显示英文。
+    public static string BatteryStatusBalanced => L("平衡模式：充电 80%", "Balanced mode: charging 80%");
+    public static string BatteryStatusHealth => L("健康模式：充电 60%", "Health mode: charging 60%");
+    public static string BatteryStatusWorkstation => L("工作站模式：充电 60%", "Workstation mode: charging 60%");
+    public static string BatteryStatusLongLife => L("长效模式：不限制充电", "Long-life mode: no charge limit");
+    public static string BatteryBackendUnconfirmed => L("（后端未确认该档）", " (backend did not confirm this profile)");
+
+    // 电池卡片里的星耀限充/恢复默认提示：中文原样，非中文界面显示英文。
+    public static string XingyaoPmc2ReadFailed => L("PMC2 读取失败：", "PMC2 read failed: ");
+    public static string XingyaoPmc2WriteHint => L("（可点「保存阈值」尝试写入）", " (click \"Save thresholds\" to try writing)");
+    public static string XingyaoPmc2StatusError => L("PMC2 状态读取异常：", "PMC2 status read error: ");
+    public static string XingyaoChargeRangeInvalid => L("星耀限充参数必须是 0–100 的整数", "Xingyao charge-limit values must be integers in 0-100");
+    public static string XingyaoChargeSent => L("星耀充电上限已下发", "Xingyao charge limit sent");
+    public static string XingyaoChargeSendFailed => L("星耀充电上限下发失败", "Failed to send Xingyao charge limit");
+    public static string XingyaoChargeError => L("星耀充电上限异常：", "Xingyao charge-limit error: ");
+    public static string XingyaoChargeRestored => L("星耀充电限充已恢复默认", "Xingyao charge limit restored to default");
+    public static string XingyaoChargeRestoreFailed => L("星耀充电限充恢复失败", "Failed to restore Xingyao charge limit");
+    public static string XingyaoRestoreError => L("星耀恢复默认异常：", "Xingyao restore-default error: ");
+    public static string RestoreDefaultFailed => L("恢复默认失败：", "Restore default failed: ");
+    public static string XingyaoStatusPrefix => L("[星耀] ", "[Xingyao] ");
+
+    // ── 剩余 UI 文案：中文原样，非中文界面显示英文（不落 .resx，避免资源生成风险）──
+    // 水冷曲线窗
+    public static string WcCurveTitle => L("水冷风扇曲线", "Water-cooler fan curve");
+    public static string WcCurveHint => L("拖动曲线点设置温度对应的风扇占空比；应用后由 LM 按温度插值下发到水冷。", "Drag the curve points to set fan duty per temperature; after Apply, LM sends interpolated values to the water cooler.");
+    public static string WcPresetStandard => L("标准", "Standard");
+    public static string WcPresetQuiet => L("静音", "Quiet");
+    public static string WcPresetAggressive => L("激进", "Aggressive");
+    public static string WcPresetLinear => L("线性", "Linear");
+    public static string WcPumpStartTemp => L("水泵启泵温度", "Pump start temperature");
+    public static string WcPumpMaxTemp => L("水泵狂暴温度", "Pump max temperature");
+    public static string WcUnbindWaterCooler => L("解除水冷绑定", "Unbind water cooler");
+    public static string WcApply => L("应用", "Apply");
+    public static string WcClose => L("关闭", "Close");
+    // 水冷配对窗
+    public static string WcPairingTitle => L("水冷配对与专属绑定", "Water-cooler pairing and binding");
+    public static string WcPairingHint => L("多台电脑在同一空间时，请绑定当前水冷魔盒的物理 MAC，避免误连周围同款水冷。", "When several PCs share one room, bind the physical MAC of this water-cooler unit to avoid connecting to a nearby identical one.");
+    public static string WcBindingReading => L("正在读取绑定状态...", "Reading binding status...");
+    public static string WcRescan => L("重新扫描", "Rescan");
+    public static string WcUnbind => L("解除绑定", "Unbind");
+    public static string WcLoadedTemplate => L("已载入模板，点“应用”后生效", "Template loaded; click \"Apply\" to take effect");
+    public static string WcRestoredDefault => L("已恢复默认曲线，点“应用”后生效", "Default curve restored; click \"Apply\" to take effect");
+    public static string WcNotConnected => L("水冷未连接或不是 BLE 直连", "Water cooler not connected, or not a direct BLE link");
+    public static string WcApplyFailed => L("应用失败：", "Apply failed: ");
+    public static string WcUnboundMessage => L("已解除绑定；重新连接后才会重新选择水冷", "Unbound; the water cooler can be selected again only after reconnecting");
+    public static string WcScanning => L("正在扫描周围 BLE 水冷...", "Scanning for nearby BLE water coolers...");
+    public static string WcNotFound => L("未发现水冷广播。请确认水冷魔盒已通电，并靠近电脑。", "No water-cooler broadcast found. Make sure the unit is powered on and close to the PC.");
+    public static string WcScanningShort => L("扫描中...", "Scanning...");
+    public static string WcBindingPrefix => L("正在绑定并连接 ", "Binding and connecting ");
+    public static string WcBindFailed => L("绑定失败：", "Bind failed: ");
+    public static string WcUnboundOk => L("已解除绑定，重新连接后会允许选择其它水冷", "Unbound; other water coolers can be selected after reconnecting");
+    // HID 键盘窗
+    public static string HidDirection => L("方向", "Direction");
+    public static string HidLeftToRight => L("从左到右", "Left to right");
+    public static string HidRightToLeft => L("从右到左", "Right to left");
+    public static string HidTopToBottom => L("从上到下", "Top to bottom");
+    public static string HidBottomToTop => L("从下到上", "Bottom to top");
+    public static string HidInputSource => L("输入来源", "Input source");
+    public static string HidInputGlobal => L("全局输入（含外接键盘）", "Global input (incl. external keyboard)");
+    public static string HidInputBuiltIn => L("仅内置键盘", "Built-in keyboard only");
+    // 灯效编辑器
+    public static string LightResetSixColors => L("恢复默认六色", "Restore default six colors");
+    public static string LightWelcomeAuto => L("自动迎宾", "Auto welcome");
+    public static string LightWelcomeEffect => L("迎宾灯效", "Welcome effect");
+    public static string LightWelcomeTriggered => L("迎宾灯效已触发", "Welcome effect triggered");
+    public static string LightWelcomeGcuOnly => L("迎宾灯效仅支持 GCU 键盘", "Welcome effect is supported on GCU keyboards only");
+    // 自定义模式窗
+    public static string CmPl4Title => L("修改PL4上限（实验）", "Modify PL4 limit (experimental)");
+    public static string CmDefault => L("默认", "Default");
+    public static string CmDoubleEc => L("双倍EC值", "Double EC value");
+    public static string CmPl4Tooltip => L("开：解锁双倍 PL4 上限（2W/LSB）\n关：关闭双倍 PL4 上限（1W/LSB）\n默认按钮恢复本机首次记录的判据。", "On: unlock double PL4 limit (2W/LSB)\nOff: disable double PL4 limit (1W/LSB)\nDefault restores the criterion first recorded on this machine.");
+    public static string CmFan => L("风扇", "Fan");
+    public static string CmDirtyPrefix => L("有未应用修改：", "Unapplied changes: ");
+    public static string CmDirtySeparator => L("、", ", ");
+    public static string CmEcApplyFailed => L("EC 自定义应用失败：", "Failed to apply custom EC settings: ");
+    public static string CmPl4ReadFailed => L("本机 EC 地址 0x0727 读取失败（判据按后端回报显示）", "Failed to read EC address 0x0727 on this machine (criterion shown from backend)");
+    public static string CmPl4Restored => L("已恢复本机默认（", "Restored this machine's default (");
+    public static string CmPl4Double => L("双倍", "double");
+    public static string CmPl4Single => L("单倍", "single");
+    public static string CmPl4FromSuffix => L(" PL4 上限） · 之后不再自动下发", " PL4 limit); no longer applied automatically");
+    public static string CmPl4DefaultLine => L("本机默认为", "Default is ");
+    public static string CmPl4DefaultMid => L(" PL4 上限 · 开关开解锁双倍上限 PL4 · 开关关关闭双倍 PL4 · EC地址 0x", " PL4 limit · switch on unlocks double PL4 · switch off disables double PL4 · EC address 0x");
+    // 风扇曲线窗
+    public static string FanIndependentIneffective => L("开启独立控制未生效（回读与请求不符）", "Independent control did not take effect (read-back differs from request)");
+    public static string FanIndependentAutoOn => L("已自动开启 CPU/GPU 独立控制", "CPU/GPU independent control enabled automatically");
+    public static string FanIndependentFailed => L("切换独立控制失败：", "Failed to switch independent control: ");
+    // 水冷/迎宾共用标签
+    public static string LqPair => L("配对", "Pair");
+    public static string LqCurve => L("曲线", "Curve");
+    public static string LqPumpStart => L("启泵", "Pump start");
+    public static string LqPumpMax => L("狂暴", "Max");
+    public static string LqApplyCurve => L("应用曲线", "Apply curve");
+    public static string LqCurveTip => L("水冷曲线控制", "Water-cooler curve control");
+    public static string LqPairTip => L("水冷配对与专属绑定", "Water-cooler pairing and binding");
+    public static string NotConnectedUnsupported => L("未连接/不支持", "Not connected / unsupported");
+    public static string WelcomeTriggerButton => L("触发迎宾灯效", "Trigger welcome effect");
+    public static string WelcomeUnavailable => L("迎宾灯效不可用", "Welcome effect unavailable");
+    public static string WelcomeEffectTip => L("触发一次 GCU 键盘迎宾效果；EC 单分区/白键盘不支持。", "Triggers a GCU keyboard welcome effect once; unsupported on single-zone EC or white keyboards.");
+    public static string CustomModeRightClickTip => L("右键直接打开自定义窗口", "Right-click to open the custom window directly");
+    public static string FanSpeedLabel => L("风扇速度", "Fan speed");
+    public static string FanSlow => L("慢", "Slow");
+    public static string FanMid => L("中", "Medium");
+    public static string FanFast => L("快", "Fast");
+    public static string PendingRestartText => L("待重启生效", "Takes effect after restart");
+    public static string CustomCurve => L("自定义曲线", "Custom curve");
+    // 状态行
+    public static string EcOnlyOnOffAuto => L("EC 模式只支持开/关/自动", "EC mode supports on/off/auto only");
+    public static string IgpuBusyPrefix => L("独显存在占用：\n\n", "dGPU is in use:\n\n");
+    public static string IgpuForcePrompt => L("\n\n是否强制开启核显省电？", "\n\nForce iGPU power saving anyway?");
+    public static string IgpuForceCancelled => L("已取消：未强制开启核显省电", "Cancelled: iGPU power saving was not forced");
+    public static string IgpuOnlyUnsupported => L("本机不支持纯核显模式", "This machine does not support iGPU-only mode");
+    public static string CloudIccNotSaved => L("云端返回 ICC，但文件未落地：", "Cloud returned an ICC, but the file was not written: ");
+    public static string CloudIccMissingMode => L("云端校色包不包含当前档位对应的 ICC 文件。", "The cloud color package contains no ICC file for the current profile.");
+    public static string XingyaoKbdSleepFailed => L("星耀键盘睡眠设置失败：", "Failed to set Xingyao keyboard sleep: ");
+    // 校准设置窗
+    public static string CalCloudHint => L("从云端服务器获取本机校色文件", "Get this machine's color profile from the cloud");
+    public static string CalDelete => L("删除", "Delete");
+    public static string CalLocalMissing => L("本地没有官方校色文件，正在从云端获取…", "No local official color profile; fetching from the cloud…");
+    public static string CalCloudFileMissing => L("云端返回了校色文件，但本地文件不存在：", "The cloud returned a color profile, but the local file does not exist: ");
+    public static string CalCloudApplied => L("已从云端获取并应用：", "Fetched from the cloud and applied: ");
+    // 宽屏顶栏
+    public static string NotConnectedBadge => L("● 未连接", "● Not connected");
+    public static string BackendStatusTip => L("后端连接状态", "Backend connection status");
+    public static string WideBgToggleTip => L("显示/隐藏大窗口自定义背景图", "Show/hide the wide window custom background");
+    public static string QuickMicLabel => L("麦克风", "Microphone");
+
     public static string LightingKeyboard => Get("LightingKeyboard");
     public static string LightingStrip => Get("LightingStrip");
     public static string LightingLogo => Get("LightingLogo");
@@ -1076,4 +1202,12 @@ public static class WpfStrings
     public static string SettingsWindow_IsolationGcuKept => Get("SettingsWindow_IsolationGcuKept");
     public static string MainWindow_WideBgToggleHint => Get("MainWindow_WideBgToggleHint");
     public static string MainWindow_WideBgPickFirst => Get("MainWindow_WideBgPickFirst");
+    public static string BatteryProfilePrefix => Get("BatteryProfilePrefix");
+    public static string BatteryProfileLongLife => Get("BatteryProfileLongLife");
+    public static string BatteryProfileBalanced => Get("BatteryProfileBalanced");
+    public static string BatteryProfileWorkstation => Get("BatteryProfileWorkstation");
+    public static string BatteryProfileUnknown => Get("BatteryProfileUnknown");
+    public static string ChargeGatePinToggle_Content => Get("ChargeGatePinToggle_Content");
+    public static string RestoreDefault_Content => Get("RestoreDefault_Content");
+    public static string Enable_Content => Get("Enable_Content");
 }

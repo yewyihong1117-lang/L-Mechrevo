@@ -94,6 +94,23 @@ internal static class DeclarationRuntime
 		return fallback;
 	}
 
+	internal static string? ChannelOf(string feature)
+	{
+		try
+		{
+			EnsureResolved();
+			if (_manifest != null && _manifest.TryGetChannel(feature, out ChannelBinding binding) && !binding.IsNone)
+			{
+				return binding.Channel;
+			}
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteLine("[model-manifest] 读取通道失败，按未声明处理：" + ex.Message);
+		}
+		return null;
+	}
+
 	/// <summary>
 	/// 取某功能的字符串参数（如限充的档位方案名）：声明表里写了就返回声明值，没写/没有声明就返回 null。
 	/// <para>⚠️ 只读：不写 EC、不写配置。</para>
