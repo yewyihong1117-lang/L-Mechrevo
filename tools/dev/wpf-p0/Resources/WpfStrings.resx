@@ -3166,4 +3166,10 @@ Continue?</value>
   <data name="Enable_Content" xml:space="preserve">
     <value>Enable</value>
   </data>
+  <data name="PowerSourceAc_Content" xml:space="preserve">
+    <value>AC</value>
+  </data>
+  <data name="PowerSourceBat_Content" xml:space="preserve">
+    <value>Bat</value>
+  </data>
 </root>

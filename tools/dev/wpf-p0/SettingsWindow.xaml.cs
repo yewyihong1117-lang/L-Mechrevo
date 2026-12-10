@@ -1269,6 +1269,8 @@ public partial class SettingsWindow : Window
         AppConfig.Flush();
         // 立即同步 GCU 悬浮窗语言；LM 自身界面仍按提示重启生效。
         _owner.SyncGcuLanguage(item.Tag as string ?? "zh-CN");
+        // AC/Bat 药丸等少量控件按显式语言码即时刷新，不必等重启。
+        _owner.RefreshPowerScopeLabels(item.Tag as string ?? "zh-CN");
         MessageBoxResult restart = MessageBox.Show(
             this,
             WpfStrings.LanguageRestartPrompt,

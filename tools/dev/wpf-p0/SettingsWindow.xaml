@@ -656,8 +656,12 @@
                         </Grid>
                         <TextBlock Text="{x:Static loc:WpfStrings.OverlayItemsTitle}" Style="{StaticResource Hint}" Margin="0,10,0,0" />
                         <Grid Margin="0,4,0,0">
-                            <TextBlock Text="{x:Static loc:WpfStrings.OverlayGpuRow}" VerticalAlignment="Center" />
-                            <WrapPanel HorizontalAlignment="Right">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{x:Static loc:WpfStrings.OverlayGpuRow}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <CheckBox x:Name="OverlayItemGpuTemp" Content="{x:Static loc:WpfStrings.OverlayItemTemp}" Margin="0,0,10,0" VerticalAlignment="Center" Click="OverlayItem_Click" />
                                 <CheckBox x:Name="OverlayItemGpuFreq" Content="{x:Static loc:WpfStrings.OverlayItemFreq}" Margin="0,0,10,0" VerticalAlignment="Center" Click="OverlayItem_Click" />
                                 <CheckBox x:Name="OverlayItemGpuRpm" Content="{x:Static loc:WpfStrings.OverlayItemRpm}" Margin="0,0,10,0" VerticalAlignment="Center" Click="OverlayItem_Click" />
@@ -668,8 +672,12 @@
                             </WrapPanel>
                         </Grid>
                         <Grid Margin="0,4,0,0">
-                            <TextBlock Text="{x:Static loc:WpfStrings.OverlayCpuRow}" VerticalAlignment="Center" />
-                            <WrapPanel HorizontalAlignment="Right">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{x:Static loc:WpfStrings.OverlayCpuRow}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <CheckBox x:Name="OverlayItemCpuTemp" Content="{x:Static loc:WpfStrings.OverlayItemTemp}" Margin="0,0,10,0" VerticalAlignment="Center" Click="OverlayItem_Click" />
                                 <CheckBox x:Name="OverlayItemCpuFreq" Content="{x:Static loc:WpfStrings.OverlayItemFreq}" Margin="0,0,10,0" VerticalAlignment="Center" Click="OverlayItem_Click" />
                                 <CheckBox x:Name="OverlayItemCpuRpm" Content="{x:Static loc:WpfStrings.OverlayItemRpm}" Margin="0,0,10,0" VerticalAlignment="Center" Click="OverlayItem_Click" />

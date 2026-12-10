@@ -10,6 +10,10 @@ public static class WpfStrings
 
     public static string Get(string key) => Manager.GetString(key, CultureInfo.CurrentUICulture) ?? key;
 
+    /// <summary>按显式语言码取资源：切语言后不等重启即可刷新个别控件文案。</summary>
+    public static string GetFor(string key, string language)
+        => Manager.GetString(key, CultureInfo.GetCultureInfo(language)) ?? key;
+
     /// <summary>中文界面直接用调用方中文；非中文界面用第二个参数，避免 UI 文案硬编码。</summary>
     public static string L(string zh, string en)
         => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", System.StringComparison.OrdinalIgnoreCase) ? zh : en;
@@ -1233,4 +1237,6 @@ public static class WpfStrings
     public static string ChargeGatePinToggle_Content => Get("ChargeGatePinToggle_Content");
     public static string RestoreDefault_Content => Get("RestoreDefault_Content");
     public static string Enable_Content => Get("Enable_Content");
+    public static string PowerSourceAc_Content => Get("PowerSourceAc_Content");
+    public static string PowerSourceBat_Content => Get("PowerSourceBat_Content");
 }

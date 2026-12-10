@@ -3166,4 +3166,10 @@ GCU：{0} · 宝龙达：{1} · 无界：{2}</value>
   <data name="Enable_Content" xml:space="preserve">
     <value>启用</value>
   </data>
+  <data name="PowerSourceAc_Content" xml:space="preserve">
+    <value>电源</value>
+  </data>
+  <data name="PowerSourceBat_Content" xml:space="preserve">
+    <value>电池</value>
+  </data>
 </root>

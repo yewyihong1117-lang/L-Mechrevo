@@ -87,6 +87,9 @@ public partial class OriginalStyleWindow : Window
     internal bool LightbarDeclaredNone => L_Mechrevo.WpfP0.Services.WpfBackend.IsDeclaredAbsent("lightbar");
     internal bool LogoDeclaredNone => L_Mechrevo.WpfP0.Services.WpfBackend.IsDeclaredAbsent("logoLight");
     private bool _overlayPreloaded;
+    // 睡眠省电范围的 AC / Bat 药丸：保留引用，切语言后可原地刷新文案。
+    private ToggleButton? _sleepScopeAcButton;
+    private ToggleButton? _sleepScopeDcButton;
     private bool _appClosing;
     private bool _gpuBootChecksStarted;
     private bool _wideMode;
@@ -7472,8 +7475,10 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 StackPanel scope = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
                 bool scopeAc = AppConfig.Get("sleep_scope_ac", 1) != 0;
                 // 仅改可见文案：Tag 仍为 "ac"/"dc"，SleepScope_Click 与后端电源档位逻辑不变。
-                ToggleButton ac = new ToggleButton { Content = "AC", Style = (Style)FindResource("SmallSegment"), IsChecked = scopeAc, Tag = "ac", ToolTip = WpfStrings.L("已插电（AC）", "Plugged in (AC)"), Padding = new Thickness(0), Width = 36, Margin = new Thickness(0, 0, 4, 0), Height = 24, FontSize = 11 };
-                ToggleButton dc = new ToggleButton { Content = "Bat", Style = (Style)FindResource("SmallSegment"), IsChecked = !scopeAc, Tag = "dc", ToolTip = WpfStrings.L("使用电池（DC）", "On battery (DC)"), Padding = new Thickness(0), Width = 36, Height = 24, FontSize = 11 };
+                ToggleButton ac = new ToggleButton { Content = WpfStrings.PowerSourceAc_Content, Style = (Style)FindResource("SmallSegment"), IsChecked = scopeAc, Tag = "ac", ToolTip = WpfStrings.L("已插电（AC）", "Plugged in (AC)"), Padding = new Thickness(0), Width = 36, Margin = new Thickness(0, 0, 4, 0), Height = 24, FontSize = 11 };
+                ToggleButton dc = new ToggleButton { Content = WpfStrings.PowerSourceBat_Content, Style = (Style)FindResource("SmallSegment"), IsChecked = !scopeAc, Tag = "dc", ToolTip = WpfStrings.L("使用电池（DC）", "On battery (DC)"), Padding = new Thickness(0), Width = 36, Height = 24, FontSize = 11 };
+                _sleepScopeAcButton = ac;
+                _sleepScopeDcButton = dc;
                 ac.Click += SleepScope_Click;
                 dc.Click += SleepScope_Click;
                 scope.Children.Add(ac);
@@ -7641,6 +7646,23 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     /// 把 LM 当前语言同步给 GCU 悬浮窗/OSD（Languages/Control SET）。
     /// 仅 GCU 机型；宝龙达没有该通道。
     /// </summary>
+    /// <summary>切换界面语言后立刻刷新睡眠范围 AC/Bat 药丸文案（按显式语言码取资源，不等重启）。</summary>
+    internal void RefreshPowerScopeLabels(string? language)
+    {
+        string code = language
+            ?? MechrevoLite.AppConfig.GetString("language")
+            ?? "zh-CN";
+        string resCulture = code.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en-US" : "zh-CN";
+        if (_sleepScopeAcButton != null)
+        {
+            _sleepScopeAcButton.Content = WpfStrings.GetFor("PowerSourceAc_Content", resCulture);
+        }
+        if (_sleepScopeDcButton != null)
+        {
+            _sleepScopeDcButton.Content = WpfStrings.GetFor("PowerSourceBat_Content", resCulture);
+        }
+    }
+
     internal void SyncGcuLanguage(string? language)
     {
         try
