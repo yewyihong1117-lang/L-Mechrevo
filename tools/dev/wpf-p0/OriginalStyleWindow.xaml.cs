@@ -4758,7 +4758,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 await MechrevoLite.Helpers.RadioSwitch.SetAsync(MechrevoLite.Helpers.RadioSwitchKind.Wifi, !turnOff);
                 await MechrevoLite.Helpers.RadioSwitch.SetAsync(MechrevoLite.Helpers.RadioSwitchKind.Bluetooth, !turnOff);
             });
-            OsdService.Show(QuickGlyph("wifi"), "飞行模式", turnOff ? WpfStrings.StateOn : WpfStrings.StateOff);
+            OsdService.Show(QuickGlyph("wifi"), WpfStrings.L("飞行模式", "Airplane mode"), turnOff ? WpfStrings.StateOn : WpfStrings.StateOff);
             Logger.WriteError("[acpikey] 164 飞行模式=" + turnOff);
         }
         catch (Exception ex)
@@ -4961,7 +4961,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             _lastMicOsd = muted ? 1 : 0;
             L_Mechrevo.WpfP0.Services.WpfBackend.TrySetQuickSwitch("micmute", muted);
             OsdService.Show(QuickGlyph("micmute"), QuickSwitchService.DisplayLabel("micmute"),
-            muted ? WpfStrings.StateOff : WpfStrings.StateOn);
+            QuickSwitchService.MicStatus(!muted));
             UpdateQuickTileStates();
             _wideWindow?.RefreshFromOwner();
             Logger.WriteError("[mic-osd] mic mute=" + muted + " => OSD");
@@ -7164,7 +7164,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                         {
                             if (box.Tag is string switchKey)
                             {
-                                box.IsChecked = _backendProbe.QuickState(switchKey);
+                                box.IsChecked = QuickSwitchService.ToCheckState(switchKey, _backendProbe.QuickState(switchKey));
                             }
                         }
                         UpdateMoreSwitchCount();
@@ -7666,7 +7666,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     {
         if (sender is CheckBox box && box.Tag is string key && _backendProbe != null)
         {
-            bool ok = await DashboardCommands.SetQuickAsync(key, box.IsChecked == true);
+            // 界面勾选是 active-high（勾选=麦克风可用）⇒ 下发前换回硬件语义（话筒静音位）。
+            bool ok = await DashboardCommands.SetQuickAsync(key, QuickSwitchService.ToHardwareState(key, box.IsChecked == true));
             if (!ok)
             {
                 box.IsChecked = !(box.IsChecked == true);
@@ -8293,7 +8294,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 if (box.Tag is string key)
                 {
-                    box.IsChecked = probe.QuickState(key);
+                    box.IsChecked = QuickSwitchService.ToCheckState(key, probe.QuickState(key));
                 }
             }
             UpdateMoreSwitchCount();

@@ -18,7 +18,7 @@ internal static class NucBatteryMode
         int percent = mode switch { 0 => 100, 1 => 80, 2 => 60, _ => -1 };
         if (percent < 0)
         {
-            detail = "档位越界";
+            detail = LocalizedText.T("档位越界", "Battery profile out of range");
             return false;
         }
         return TrySetPercent(percent, out detail);
@@ -30,14 +30,14 @@ internal static class NucBatteryMode
         int target = Math.Clamp(percent, 1, 100);
         if (!AcpiDriverEc.TryReadByte(Address, out byte current))
         {
-            detail = "读取 0x07B9 失败";
+            detail = LocalizedText.T("读取 0x07B9 失败", "Failed to read 0x07B9");
             return false;
         }
         int value = (current & ReachedBit) | target;
         bool write = AcpiDriverEc.TryWriteByte(Address, value);
         bool read = AcpiDriverEc.TryReadByte(Address, out byte after);
         int readback = after & 0x7F;
-        detail = $"BatteryLimit={target}% 写入={write} 回读={readback}%";
+        detail = $"BatteryLimit={target}% " + LocalizedText.T($"写入={write} 回读={readback}%", $"write={write} read-back={readback}%");
         return write && read && readback == target;
     }
 

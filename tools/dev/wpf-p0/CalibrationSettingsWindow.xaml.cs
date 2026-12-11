@@ -88,7 +88,7 @@ public partial class CalibrationSettingsWindow : Window
                 if (CloudStatusText != null)
                 {
                     CloudStatusText.Text = string.IsNullOrWhiteSpace(result.Detail)
-                        ? "云端未找到本机校色文件。"
+                        ? WpfStrings.L("云端未找到本机校色文件。", "No calibration file for this machine was found in the cloud.")
                         : result.Detail;
                 }
                 return;
@@ -183,17 +183,17 @@ public partial class CalibrationSettingsWindow : Window
         }
         if (string.IsNullOrWhiteSpace(file) || !_localIccProfiles.Contains(file, StringComparer.OrdinalIgnoreCase))
         {
-            MessageBox.Show(this, "请选择要删除的校色配置", "校色", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, WpfStrings.L("请选择要删除的校色配置", "Select the calibration profile to delete"), WpfStrings.L("校色", "Calibration"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show(this, "删除校色配置 " + file + " ？", "校色", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (MessageBox.Show(this, WpfStrings.L("删除校色配置 ", "Delete calibration profile ") + file + WpfStrings.L(" ？", "?"), WpfStrings.L("校色", "Calibration"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
         }
         bool ok = IccHelper.DeleteIcc(file);
         if (!ok)
         {
-            MessageBox.Show(this, "删除失败：" + file, "校色", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, WpfStrings.L("删除失败：", "Delete failed: ") + file, WpfStrings.L("校色", "Calibration"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         LoadState();
         // 删除后两个窗口的档位与开关要立刻跟上（自定义校色已在删除流程里自动关闭）。
@@ -353,7 +353,7 @@ public partial class CalibrationSettingsWindow : Window
                 importedList = WpfStrings.L(
                     "当前使用：" + result.FileName
                     + (others > 0
-                        ? Environment.NewLine + "同包另有 " + others + " 个备用档（sRGB／P3／AdobeRGB 等），只有选到对应档位时才会用到。"
+                        ? Environment.NewLine + WpfStrings.L("同包另有 ", "The package also contains ") + others + WpfStrings.L(" 个备用档（sRGB／P3／AdobeRGB 等），只有选到对应档位时才会用到。", " other profile(s) (sRGB/P3/AdobeRGB etc.), used only when that tier is selected.")
                         : ""),
                     "In use: " + result.FileName
                     + (others > 0
@@ -371,7 +371,7 @@ public partial class CalibrationSettingsWindow : Window
                 : WpfStrings.L("云端获取 ICC", "Get ICC from cloud");
             MessageBoxResult openFolder = MessageBox.Show(this,
                 result.Detail + Environment.NewLine + Environment.NewLine + importedList
-                + Environment.NewLine + Environment.NewLine + "是否打开校色文件所在位置？",
+                + Environment.NewLine + Environment.NewLine + WpfStrings.L("是否打开校色文件所在位置？", "Open the folder containing the calibration file?"),
                 title, MessageBoxButton.YesNo, MessageBoxImage.Information);
             if (openFolder == MessageBoxResult.Yes)
             {

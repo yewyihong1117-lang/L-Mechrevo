@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using MechrevoLite;
 using MechrevoLite.Display;
 using Microsoft.Win32;
+using L_Mechrevo.WpfP0.Resources;
 using System.Windows.Forms;
 
 namespace L_Mechrevo.WpfP0.Services;
@@ -128,25 +129,25 @@ internal static class VirtualDisplayBlankService
             Screen[] screens = Screen.AllScreens;
             if (screens.Length != 1)
             {
-                reason = "外接显示器时“息屏（不睡眠）”不可用（仅内屏可用）";
+                reason = WpfStrings.L("外接显示器时“息屏（不睡眠）”不可用（仅内屏可用）", "Screen-off (no sleep) is unavailable while an external display is connected (internal screen only)");
                 return false;
             }
             string? laptop = MechrevoLite.Display.ScreenNative.FindLaptopScreen(false);
             if (string.IsNullOrWhiteSpace(laptop))
             {
-                reason = "未识别到内屏，已取消息屏";
+                reason = WpfStrings.L("未识别到内屏，已取消息屏", "Internal screen not detected; screen-off cancelled");
                 return false;
             }
             if (!string.Equals(screens[0].DeviceName, laptop, StringComparison.OrdinalIgnoreCase))
             {
-                reason = "当前不是内屏，“息屏（不睡眠）”不可用（仅内屏可用）";
+                reason = WpfStrings.L("当前不是内屏，“息屏（不睡眠）”不可用（仅内屏可用）", "The current display is not the internal screen; screen-off (no sleep) is unavailable");
                 return false;
             }
             return true;
         }
         catch (Exception ex)
         {
-            reason = "显示拓扑检测失败：" + ex.GetType().Name;
+            reason = WpfStrings.L("显示拓扑检测失败：", "Display topology detection failed: ") + ex.GetType().Name;
             return false;
         }
     }
@@ -186,7 +187,7 @@ internal static class VirtualDisplayBlankService
         {
             try
             {
-                L_Mechrevo.WpfP0.OsdService.Show("\uE7F4", "息屏", error);
+                L_Mechrevo.WpfP0.OsdService.Show("\uE7F4", WpfStrings.L("息屏", "Screen off"), error);
             }
             catch
             {

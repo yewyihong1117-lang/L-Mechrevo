@@ -150,7 +150,7 @@ internal static class WpfBackend
     internal static bool ControlModeSwitchSupported => HwOrProgram?.SupportsControlModeSwitch == true;
 
     /// <summary>控制模式切换门控的判定依据（诊断展示用）。</summary>
-    internal static string ControlModeSwitchReason => HwOrProgram?.ControlModeSwitchReason ?? "未探测到后端";
+    internal static string ControlModeSwitchReason => HwOrProgram?.ControlModeSwitchReason ?? WpfStrings.L("未探测到后端", "No backend detected");
 
     /// <summary>标记 EC 通道已启用。</summary>
     internal static void EcMarkActive() => GcuEcMode.MarkActive();
@@ -677,7 +677,7 @@ internal static class WpfBackend
         }
         catch (Exception ex)
         {
-            return "路由声明读取失败：" + ex.Message;
+            return WpfStrings.L("路由声明读取失败：", "Failed to read the route declaration: ") + ex.Message;
         }
     }
 
@@ -990,7 +990,7 @@ internal static class WpfBackend
 
     internal static bool EcGpuPowerTryApply(int baseTgp, int dbWatts, bool dbOn, out string detail)
     {
-        detail = "未提供硬件上下文";
+        detail = WpfStrings.L("未提供硬件上下文", "No hardware context provided");
         MechrevoHw? hw = Hw;
         return hw != null && EcGpuPower.TryApply(hw, baseTgp, dbWatts, dbOn, out detail);
     }

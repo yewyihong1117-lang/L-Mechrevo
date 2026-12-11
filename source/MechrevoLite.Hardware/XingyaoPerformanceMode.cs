@@ -43,7 +43,7 @@ internal static class XingyaoPerformanceMode
             byte[]? output = Invoke(input);
             if (output == null || output.Length < 2)
             {
-                detail = "读取性能档：WMI 返回空/长度不足";
+                detail = LocalizedText.T("读取性能档：WMI 返回空/长度不足", "Read performance mode: WMI returned empty/short data");
                 Logger.WriteLineThrottled("xingyao-mode-read", "[xingyao-mode] " + detail, 30000);
                 return false;
             }
@@ -55,12 +55,12 @@ internal static class XingyaoPerformanceMode
                 3 => 1, // turbo -> 狂暴
                 _ => -1
             };
-            detail = $"读取性能档 code={code} visual={(visualMode >= 0 ? visualMode.ToString() : "未知")} status={output[0]} raw={Hex(output, 8)}";
+            detail = LocalizedText.T("读取性能档 ", "Read performance mode ") + $"code={code} visual={(visualMode >= 0 ? visualMode.ToString() : LocalizedText.T("未知", "unknown"))} status={output[0]} raw={Hex(output, 8)}";
             return visualMode >= 0;
         }
         catch (Exception ex)
         {
-            detail = "读取性能档异常：" + ex.GetType().Name + " " + ex.Message;
+            detail = LocalizedText.T("读取性能档异常：", "Read performance mode error: ") + ex.GetType().Name + " " + ex.Message;
             Logger.WriteLineThrottled("xingyao-mode-read-ex", "[xingyao-mode] " + detail, 30000);
             return false;
         }
@@ -78,7 +78,7 @@ internal static class XingyaoPerformanceMode
         };
         if (code < 0)
         {
-            detail = "不支持的视觉档：" + visualMode;
+            detail = LocalizedText.T("不支持的视觉档：", "Unsupported visual mode: ") + visualMode;
             return false;
         }
         try
@@ -91,7 +91,7 @@ internal static class XingyaoPerformanceMode
             byte[]? output = Invoke(input);
             if (output == null || output.Length < 2)
             {
-                detail = $"切换性能档 code={code}：WMI 返回空/长度不足";
+                detail = LocalizedText.T($"切换性能档 code={code}：WMI 返回空/长度不足", $"Apply performance mode code={code}: WMI returned empty/short data");
                 return false;
             }
             int status = output[0];
@@ -100,12 +100,12 @@ internal static class XingyaoPerformanceMode
             // 分别对应三个档位，不是失败；OpenRevo 同样不把状态字节当错误。
             bool statusAccepted = status == 0 || status == 0x94 || status == 0x95 || status == 0x96;
             bool ok = statusAccepted;
-            detail = $"切换性能档 visual={visualMode} code={code} status={status} readCode={readCode} ok={ok} raw={Hex(output, 8)}";
+            detail = LocalizedText.T("切换性能档 ", "Apply performance mode ") + $"visual={visualMode} code={code} status={status} readCode={readCode} ok={ok} raw={Hex(output, 8)}";
             return ok;
         }
         catch (Exception ex)
         {
-            detail = "切换性能档异常：" + ex.GetType().Name + " " + ex.Message;
+            detail = LocalizedText.T("切换性能档异常：", "Apply performance mode error: ") + ex.GetType().Name + " " + ex.Message;
             return false;
         }
     }
@@ -117,7 +117,7 @@ internal static class XingyaoPerformanceMode
         {
             if (_class == null || _instance == null)
             {
-                detail = "WMAA 类未解析到";
+                detail = LocalizedText.T("WMAA 类未解析到", "WMAA class not resolved");
                 return false;
             }
             return true;
@@ -145,17 +145,17 @@ internal static class XingyaoPerformanceMode
                 _instance ??= first;
                 if (_instance == null) continue;
                 _class = new ManagementClass(WmiNamespace, className, null);
-                detail = "WMAA 类=" + className + " 实例=" + _instance.Path.RelativePath;
+                detail = LocalizedText.T("WMAA 类=", "WMAA class=") + className + LocalizedText.T(" 实例=", " instance=") + _instance.Path.RelativePath;
                 Logger.WriteLine("[xingyao-mode] " + detail);
                 return true;
             }
             catch (Exception ex)
             {
-                detail = className + " 枚举失败：" + ex.Message;
+                detail = className + LocalizedText.T(" 枚举失败：", " enumeration failed: ") + ex.Message;
                 Logger.WriteError("[xingyao-mode] " + detail);
             }
         }
-        detail = "root\\wmi 未找到 OemWMIMethod/AcpiTest_WMI";
+        detail = LocalizedText.T("root\\wmi 未找到 OemWMIMethod/AcpiTest_WMI", "OemWMIMethod/AcpiTest_WMI not found under root\\wmi");
         Logger.WriteError("[xingyao-mode] " + detail);
         return false;
     }

@@ -207,7 +207,7 @@ public partial class OverlayWindow : Window
                 && s.BatteryRateWatts is decimal chargeWatts
                 && chargeWatts > 0)
             {
-                detail += " · 充电 " + chargeWatts.ToString("0.#") + "W";
+                detail += WpfStrings.L(" · 充电 ", " · Charging ") + chargeWatts.ToString("0.#") + "W";
             }
             BatteryDetailText.Text = detail;
             UpdateBatteryVisibility();
@@ -537,7 +537,7 @@ public partial class OverlayWindow : Window
         {
             try
             {
-                OsdService.Show("\uE72E", "悬浮窗已锁定", "可在托盘菜单或设置中解锁");
+                OsdService.Show("\uE72E", WpfStrings.L("悬浮窗已锁定", "Overlay locked"), WpfStrings.L("可在托盘菜单或设置中解锁", "Unlock from the tray menu or Settings"));
             }
             catch
             {

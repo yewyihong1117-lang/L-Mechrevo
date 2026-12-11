@@ -147,7 +147,7 @@ public static class WpfStrings
     public static string NotConnectedBadge => L("● 未连接", "● Not connected");
     public static string BackendStatusTip => L("后端连接状态", "Backend connection status");
     public static string WideBgToggleTip => L("显示/隐藏大窗口自定义背景图", "Show/hide the wide window custom background");
-    public static string QuickMicLabel => L("麦克风", "Microphone");
+    public static string QuickMicLabel => L("麦克风", "Mic");
 
     // ── 23.8.7 设置界面恢复的卡片/开关（中文原样，英文补充）──
     public static string KbdKindTitle => L("键盘灯类型纠偏", "Keyboard light type override");

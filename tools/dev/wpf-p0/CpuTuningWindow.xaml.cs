@@ -50,12 +50,12 @@ public partial class CpuTuningWindow : Window
     {
         return key switch
         {
-            "CpuTuneSmuReady" => "可调",
-            "CpuTuneSmuPartial" => "部分选项受硬件限制",
-            "CpuTuneUnsupported" => "本机暂不支持",
-            "CpuTuneDriverMissing" => "缺少 PawnIO 驱动",
-            "CpuTuneDisabled" => "Intel 调节已屏蔽（XTU 独占 MSR）",
-            _ => "检测完成"
+            "CpuTuneSmuReady" => WpfStrings.L("可调", "Adjustable"),
+            "CpuTuneSmuPartial" => WpfStrings.L("部分选项受硬件限制", "Some options limited by hardware"),
+            "CpuTuneUnsupported" => WpfStrings.L("本机暂不支持", "Not supported on this machine"),
+            "CpuTuneDriverMissing" => WpfStrings.L("缺少 PawnIO 驱动", "PawnIO driver missing"),
+            "CpuTuneDisabled" => WpfStrings.L("Intel 调节已屏蔽（XTU 独占 MSR）", "Intel tuning blocked (XTU owns the MSR)"),
+            _ => WpfStrings.L("检测完成", "Detection complete")
         };
     }
 

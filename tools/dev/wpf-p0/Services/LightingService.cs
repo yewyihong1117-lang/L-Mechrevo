@@ -845,7 +845,7 @@ internal sealed class LightingService : ILightingService
         {
             return IteLightingLocal.TryApplyHinge(effect, on, light, speed, colorArgb, out detail);
         }
-        detail = "不支持的通道：" + topic;
+        detail = WpfStrings.L("不支持的通道：", "Unsupported channel: ") + topic;
         return false;
     }
 

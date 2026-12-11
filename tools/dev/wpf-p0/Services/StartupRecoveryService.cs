@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MechrevoLite;
 using MechrevoLite.Hardware;
+using L_Mechrevo.WpfP0.Resources;
 
 namespace L_Mechrevo.WpfP0.Services;
 
@@ -92,7 +93,7 @@ internal static class StartupRecoveryService
             {
                 try
                 {
-                    ToastService.Show("分核负压：上次非正常关机，本次未自动应用（自动应用开关已关闭）", failure: true);
+                    ToastService.Show(WpfStrings.L("分核负压：上次非正常关机，本次未自动应用（自动应用开关已关闭）", "Per-core undervolt: last shutdown was abnormal, so it was not auto-applied (auto-apply is off)"), failure: true);
                 }
                 catch
                 {

@@ -50,7 +50,7 @@ internal sealed class QuickSwitchService : IQuickSwitchService
             new("wifi", "WiFi"),
             new("bt", WpfStrings.QuickBluetooth),
             new("webcam", WpfStrings.QuickWebcam),
-            new("micmute", WpfStrings.QuickMicMute),
+            new("micmute", WpfStrings.QuickMicLabel),
             new("numpad", WpfStrings.QuickNumpad),
             new("touchpadtoggle", WpfStrings.QuickTouchpadToggle)
         }),
@@ -137,8 +137,8 @@ internal sealed class QuickSwitchService : IQuickSwitchService
     /// <summary>文案与语义对齐：麦克风开关已改为"开=可用"，旧译名不再显示。</summary>
     private static string NormalizeLabel(string key, string label)
     {
-        if (string.Equals(key, "micmute", StringComparison.OrdinalIgnoreCase)
-            && label.Contains("静音", StringComparison.Ordinal))
+        // 麦克风沿用旧译名会出现「静音」字样，而开关语义是「开=可用」⇒ 一律显示设备名。
+        if (string.Equals(key, "micmute", StringComparison.OrdinalIgnoreCase))
         {
             return WpfStrings.QuickMicLabel;
         }
@@ -147,6 +147,11 @@ internal sealed class QuickSwitchService : IQuickSwitchService
 
     internal static string Label(string key, string? fallback = null)
     {
+        // 麦克风：中文显示设备名「麦克风」，英文显示「Mic」；开关语义是「开=可用」，与触控板/摄像头一致。
+        if (string.Equals(key, "micmute", StringComparison.OrdinalIgnoreCase))
+        {
+            return WpfStrings.QuickMicLabel;
+        }
         // ⭐ 中文保持原文：迷你窗目录里的中文短名（强冷/麦克风/息屏…）与「更多开关」里的长名不同，
         //    zh 下必须沿用调用方 label（行为/文案零变化），只有非中文语言才换成资源里的译名 ✅。
         //    ⚠️ 调用方没给 label 时（状态栏里带 key 的旧文案）zh 也继续显示 key，保持原文。
@@ -200,6 +205,26 @@ internal sealed class QuickSwitchService : IQuickSwitchService
     internal static string? Tooltip(string key) => string.Equals(key, "winkey", StringComparison.OrdinalIgnoreCase)
         ? WpfStrings.L("仅内置键盘禁用", "Only the built-in keyboard is disabled")
         : null;
+
+    // ── 麦克风开关：硬件语义是「静音(mute)」，界面按 active-high 显示（勾选/蓝色=可用） ──
+    // 这样它与触控板、摄像头一致：开=设备可用，关=已关闭；其余 key 一律原样透传。
+
+    /// <summary>是否麦克风开关（唯一需要反向映射的 key）。</summary>
+    internal static bool IsMicKey(string key) => string.Equals(key, "micmute", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>硬件/探测语义 → 界面勾选语义（麦克风取反）。</summary>
+    internal static bool ToCheckState(string key, bool rawState) => IsMicKey(key) ? !rawState : rawState;
+
+    /// <summary>硬件/探测语义 → 界面勾选语义（可空版，供 QuickState 直接用）。</summary>
+    internal static bool? ToCheckState(string key, bool? rawState)
+        => rawState.HasValue ? ToCheckState(key, rawState.Value) : null;
+
+    /// <summary>界面勾选语义 → 硬件语义（麦克风取反：勾选=可用 ⇒ 下发 cancel-mute）。</summary>
+    internal static bool ToHardwareState(string key, bool checkState) => IsMicKey(key) ? !checkState : checkState;
+
+    /// <summary>麦克风开关的状态文案：勾选=可用。</summary>
+    internal static string MicStatus(bool on)
+        => on ? WpfStrings.L("麦克风已开启", "Mic on") : WpfStrings.L("麦克风已关闭", "Mic off");
 
     internal static string GroupTitle(string title) => title switch
     {

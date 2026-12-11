@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
 using MechrevoLite;
+using L_Mechrevo.WpfP0.Resources;
 
 namespace L_Mechrevo.WpfP0.Services;
 
@@ -23,7 +24,7 @@ internal static class AppLauncherService
                     AppConfig.Remove(ConfigKey);
                     AppConfig.Flush();
                 }
-                if (!PickAndRemember("请选择性能模式按键要启动的应用"))
+                if (!PickAndRemember(WpfStrings.L("请选择性能模式按键要启动的应用", "Choose the app the performance-key shortcut starts")))
                 {
                     return false;
                 }
@@ -69,7 +70,9 @@ internal static class AppLauncherService
         catch (Exception ex)
         {
             Logger.WriteError("[quick-launch] 启动失败：" + path + " · " + ex.Message);
-            MessageBoxCompat("应用启动失败，可能已被删除或没有权限。", "启动应用");
+            MessageBoxCompat(
+                WpfStrings.L("应用启动失败，可能已被删除或没有权限。", "The app failed to start; it may have been deleted or access is denied."),
+                WpfStrings.L("启动应用", "Launch app"));
             return false;
         }
     }
@@ -81,7 +84,7 @@ internal static class AppLauncherService
             OpenFileDialog dialog = new()
             {
                 Title = title,
-                Filter = "应用程序|*.exe;*.bat;*.cmd;*.lnk|所有文件|*.*",
+                Filter = WpfStrings.L("应用程序|*.exe;*.bat;*.cmd;*.lnk|所有文件|*.*", "Applications|*.exe;*.bat;*.cmd;*.lnk|All files|*.*"),
                 CheckFileExists = true,
                 Multiselect = false
             };

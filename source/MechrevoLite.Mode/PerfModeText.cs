@@ -57,7 +57,7 @@ internal static class PerfModeText
 		case PerfApplyStepKind.ApplyRefreshRate:
 			return Strings.ModeTuneRefresh;
 		case PerfApplyStepKind.ApplyProcessorMaxFreq:
-			return "处理器最大频率";
+			return LocalizedText.T("处理器最大频率", "Processor max frequency");
 		case PerfApplyStepKind.WriteFirmwareField:
 			return step.WireKey switch
 			{
@@ -106,7 +106,7 @@ internal static class PerfModeText
 	public static string FailedItems(PerfApplyOutcome outcome, bool amd)
 	{
 		ArgumentNullException.ThrowIfNull(outcome, "outcome");
-		return string.Join("、", outcome.Failed.Select((PerfApplyStepOutcome s) => StepName(s.Step, amd) + (string.IsNullOrEmpty(s.Detail) ? "" : ("（" + s.Detail + "）"))).Distinct());
+		return string.Join(LocalizedText.T("、", ", "), outcome.Failed.Select((PerfApplyStepOutcome s) => StepName(s.Step, amd) + (string.IsNullOrEmpty(s.Detail) ? "" : (LocalizedText.T("（", " (") + s.Detail + LocalizedText.T("）", ")")))).Distinct());
 	}
 
 	public static string Details(PerfApplyOutcome outcome, bool amd)
@@ -119,6 +119,6 @@ internal static class PerfModeText
 			// (b)：期限到仍没读到 ⇒ 用"?"而不是"✗"，一眼看出它不是失败（文案里已写明"可能没生效"）。
 			PerfApplyResult.Stale => "? ", 
 			_ => "✗ ", 
-		} + StepName(s.Step, amd) + (string.IsNullOrEmpty(s.Detail) ? "" : ("：" + s.Detail))));
+		} + StepName(s.Step, amd) + (string.IsNullOrEmpty(s.Detail) ? "" : (LocalizedText.T("：", ": ") + s.Detail))));
 	}
 }

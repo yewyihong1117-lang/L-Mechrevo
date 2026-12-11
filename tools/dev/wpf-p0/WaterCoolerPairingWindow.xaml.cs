@@ -39,7 +39,7 @@ public partial class WaterCoolerPairingWindow : Window
     {
         if (_routing == null || !_routing.HasBleBackend)
         {
-            BoundStatus.Text = "当前后端没有 BLE 水冷接口";
+            BoundStatus.Text = WpfStrings.L("当前后端没有 BLE 水冷接口", "This backend has no BLE water-cooler interface");
             return;
         }
         _routing.ClearDevices();
@@ -56,8 +56,8 @@ public partial class WaterCoolerPairingWindow : Window
         }
         ulong bound = _routing.BoundAddress;
         BoundStatus.Text = bound != 0
-            ? $"已绑定：{_routing.BoundDeviceName}  ·  MAC {bound:X12}  ·  只允许该设备接入"
-            : "尚未绑定：首次连接成功后会自动绑定当前水冷";
+            ? WpfStrings.L("已绑定：", "Bound: ") + _routing.BoundDeviceName + $"  ·  MAC {bound:X12}  ·  " + WpfStrings.L("只允许该设备接入", "only this device may connect")
+            : WpfStrings.L("尚未绑定：首次连接成功后会自动绑定当前水冷", "Not bound yet; the current cooler is bound automatically after the first connection");
         IReadOnlyList<(string Name, ulong Address, short Rssi)> devices = _routing.DevicesSnapshot();
         List<(string Name, ulong Address, short Rssi)> coolers = devices
             .Where(d => IsCoolerName(d.Name))
@@ -87,7 +87,7 @@ public partial class WaterCoolerPairingWindow : Window
         {
             DeviceList.Children.Add(BuildRow(name, address, rssi, address == bound));
         }
-        StatusText.Text = $"发现水冷设备：{coolers.Count} 台";
+        StatusText.Text = WpfStrings.L($"发现水冷设备：{coolers.Count} 台", $"Water coolers found: {coolers.Count}");
     }
 
     private static bool IsCoolerName(string? name)
@@ -136,7 +136,7 @@ public partial class WaterCoolerPairingWindow : Window
         grid.Children.Add(info);
         Button bind = new()
         {
-            Content = bound ? "当前锁定" : "绑定并连接",
+            Content = bound ? WpfStrings.L("当前锁定", "Locked") : WpfStrings.L("绑定并连接", "Bind & connect"),
             Style = (Style)FindResource("FlatButton"),
             IsEnabled = !bound,
             VerticalAlignment = VerticalAlignment.Center,
@@ -160,7 +160,9 @@ public partial class WaterCoolerPairingWindow : Window
         {
             StatusText.Text = WpfStrings.WcBindingPrefix + name + "...";
             bool ok = await _routing.BindDeviceAsync(address, name);
-            StatusText.Text = ok ? "已绑定并连接：" + name : "绑定失败：请确认设备通电且在附近";
+            StatusText.Text = ok
+                ? WpfStrings.L("已绑定并连接：", "Bound and connected: ") + name
+                : WpfStrings.L("绑定失败：请确认设备通电且在附近", "Bind failed: make sure the device is powered on and nearby");
             _lastSignature = "";
             RefreshList(force: true);
         }

@@ -431,14 +431,14 @@ internal static class GcuEcExperimental
         detail = "";
         if (!Enabled)
         {
-            detail = "EC 通道未启用";
+            detail = LocalizedText.T("EC 通道未启用", "EC channel not enabled");
             return false;
         }
         try
         {
             if (!AcpiDriverEc.TryReadByte(1832, out byte current))
             {
-                detail = "读取 1832 失败";
+                detail = LocalizedText.T("读取 1832 失败", "Failed to read 1832");
                 return false;
             }
             byte target = (byte)(silent ? (current | 0x01) : (current & ~0x01));
@@ -577,7 +577,7 @@ internal static class GcuEcExperimental
         detail = "";
         if (!Enabled)
         {
-            detail = "EC 通道未启用";
+            detail = LocalizedText.T("EC 通道未启用", "EC channel not enabled");
             return false;
         }
         // 本机固件没有自定义档位：自定义只由软件记忆表达，⛔ 不能落到 EC 档位字节上。
@@ -589,8 +589,12 @@ internal static class GcuEcExperimental
         // 它同时是风扇曲线的门控：不置位的话自定义曲线下发不生效。
             bool flagOk = WriteCustomStateOnly();
             detail = flagOk
-                ? "本机无固件自定义档：只写门控 0x706 与模式字节 0x7AB，功耗与触发不写"
-                : "本机无固件自定义档：门控或模式字节写入失败";
+                ? LocalizedText.T(
+                    "本机无固件自定义档：只写门控 0x706 与模式字节 0x7AB，功耗与触发不写",
+                    "No firmware custom slot on this machine: only gate 0x706 and mode byte 0x7AB are written; power and trigger are skipped")
+                : LocalizedText.T(
+                    "本机无固件自定义档：门控或模式字节写入失败",
+                    "No firmware custom slot on this machine: the gate or mode byte write failed");
             return flagOk;
         }
         try
@@ -599,7 +603,7 @@ internal static class GcuEcExperimental
                 || !AcpiDriverEc.TryReadByte(TriggerAddress, out byte currentTrigger)
                 || !AcpiDriverEc.TryReadByte(FanBoostClampAddress, out byte currentClamp))
             {
-                detail = "读取 1963/1895/1873 失败";
+                detail = LocalizedText.T("读取 1963/1895/1873 失败", "Failed to read 1963/1895/1873");
                 return false;
             }
             // 「是否从自定义退出」只看软件记忆：门控字节会被固件周期性锁存回自定义槽，
@@ -773,7 +777,11 @@ internal static class GcuEcExperimental
                 + $"clamp->0x{clamp:X2}/0x{readClamp:X2} turbo={visualMode == 2} custom={visualMode == 3} quiet={quietWrite} "
                 + $"write={modeWrite}/{triggerWrite}/{turboWrite}/{clampWrite}/{customWrite}/{rampWrite}";
             bool wroteMode = modeWrite && triggerWrite && turboWrite && clampWrite && customWrite && builtInSlotsWrite;
-            detail = modeOk && triggerOk && clampOk ? "档位已切换" : (wroteMode ? "档位已切换（未验证）" : "档位未切换");
+            detail = modeOk && triggerOk && clampOk
+                ? LocalizedText.T("档位已切换", "Profile switched")
+                : (wroteMode
+                    ? LocalizedText.T("档位已切换（未验证）", "Profile switched (unverified)")
+                    : LocalizedText.T("档位未切换", "Profile not switched"));
             if (modeOk && triggerOk && clampOk)
             {
                 System.Threading.Interlocked.Exchange(ref _lastSelfWriteTicks, Environment.TickCount64);

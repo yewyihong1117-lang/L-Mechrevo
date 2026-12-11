@@ -20,7 +20,7 @@ internal static class NucGpuPower
         detail = "";
         if (!coreOffset.HasValue && !memoryOffset.HasValue)
         {
-            detail = "未启用 GPU 偏移";
+            detail = LocalizedText.T("未启用 GPU 偏移", "GPU offset not enabled");
             return true;
         }
         try
@@ -28,7 +28,7 @@ internal static class NucGpuPower
             using IGpuOverclockControl? oc = NvidiaGpuControl.TryCreateOverclockControl();
             if (oc == null || !oc.IsAvailable)
             {
-                detail = "GPU 超频驱动不可用";
+                detail = LocalizedText.T("GPU 超频驱动不可用", "GPU OC driver unavailable");
                 return false;
             }
             bool coreOk = !coreOffset.HasValue || oc.SetCoreOffset(coreOffset.Value);
@@ -38,12 +38,12 @@ internal static class NucGpuPower
             int memNow = oc.MemoryOffset.Current;
             bool coreRead = !coreOffset.HasValue || coreNow == coreOffset.Value;
             bool memRead = !memoryOffset.HasValue || memNow == memoryOffset.Value;
-            detail = $"GPU 偏移 core={coreOffset?.ToString() ?? "-"}={coreOk}/回读{coreNow} mem={memoryOffset?.ToString() ?? "-"}={memOk}/回读{memNow}";
+            detail = LocalizedText.T("GPU 偏移 ", "GPU offset ") + $"core={coreOffset?.ToString() ?? "-"}={coreOk}/" + LocalizedText.T("回读", "read") + $"{coreNow} mem={memoryOffset?.ToString() ?? "-"}={memOk}/" + LocalizedText.T("回读", "read") + $"{memNow}";
             return coreOk && memOk && coreRead && memRead;
         }
         catch (Exception ex)
         {
-            detail = "GPU 偏移异常=" + ex.GetType().Name;
+            detail = LocalizedText.T("GPU 偏移异常=", "GPU offset error=") + ex.GetType().Name;
             return false;
         }
     }
@@ -55,12 +55,14 @@ internal static class NucGpuPower
         Logger.WriteLine("[nuc-gpu-probe] " + probe);
         if (!force && MechrevoLite.AppConfig.Get("nuc_gpu_apply", 0) != 1)
         {
-            detail = "GPU参数已保存；硬件下发未启用（当前只有单版本假设，待探针确认）：" + probe;
+            detail = LocalizedText.T(
+                "GPU 参数已保存；硬件下发未启用（当前只有单版本假设，待探针确认）：",
+                "GPU settings saved; hardware apply is disabled (single-variant assumption, pending probe): ") + probe;
             return true;
         }
         if (ctgp <= 0 && !dbOn && !coreOffset.HasValue && !memoryOffset.HasValue)
         {
-            detail = "无 GPU 参数";
+            detail = LocalizedText.T("无 GPU 参数", "No GPU settings");
             return false;
         }
 
@@ -116,7 +118,9 @@ internal static class NucGpuPower
         int ctrlBits = (ctgpEnabled ? 0x04 : 0) | (dbOn ? 0x03 : 0);
         byte ctrl = (byte)((ctrlBase & 0xF8) | ctrlBits);
         ok &= WriteAndConfirm(CtrlAddress, ctrl, out string ctrlDetail);
-        detail += (fullPower ? $" 固定基础TGP({baseTgp}W档)" : $" cTGP base={baseTgp}W offset={offset}")
+        detail += (fullPower
+                ? LocalizedText.T($" 固定基础TGP({baseTgp}W档)", $" Fixed base TGP ({baseTgp}W)")
+                : $" cTGP base={baseTgp}W offset={offset}")
             + $" DB={dbValue}W/{dbCap}W total={totalTarget}W"
             + ctrlDetail + offsetDetail + dbDetail + flagDetail;
 
@@ -127,20 +131,20 @@ internal static class NucGpuPower
                 using IGpuOverclockControl? oc = NvidiaGpuControl.TryCreateOverclockControl();
                 if (oc == null || !oc.IsAvailable)
                 {
-                    detail += " GPU超频=驱动不可用";
+                    detail += LocalizedText.T(" GPU超频=驱动不可用", " GPU OC=driver unavailable");
                     ok = false;
                 }
                 else
                 {
                     bool coreOk = !coreOffset.HasValue || oc.SetCoreOffset(coreOffset.Value);
                     bool memOk = !memoryOffset.HasValue || oc.SetMemoryOffset(memoryOffset.Value);
-                    detail += $" GPU超频 core={coreOffset?.ToString() ?? "-"}={coreOk} mem={memoryOffset?.ToString() ?? "-"}={memOk}";
+                    detail += LocalizedText.T(" GPU超频 ", " GPU OC ") + $"core={coreOffset?.ToString() ?? "-"}={coreOk} mem={memoryOffset?.ToString() ?? "-"}={memOk}";
                     ok &= coreOk && memOk;
                 }
             }
             catch (Exception ex)
             {
-                detail += " GPU超频异常=" + ex.GetType().Name;
+                detail += LocalizedText.T(" GPU超频异常=", " GPU OC error=") + ex.GetType().Name;
                 ok = false;
             }
         }
@@ -151,9 +155,9 @@ internal static class NucGpuPower
     {
         static string Hex(int address)
         {
-            return AcpiDriverEc.TryReadByte(address, out byte value) ? $"0x{address:X3}=0x{value:X2}" : $"0x{address:X3}=读取失败";
+            return AcpiDriverEc.TryReadByte(address, out byte value) ? $"0x{address:X3}=0x{value:X2}" : $"0x{address:X3}=" + LocalizedText.T("读取失败", "read failed");
         }
-        string nvml = "NVML不可用";
+        string nvml = LocalizedText.T("NVML不可用", "NVML unavailable");
         try
         {
             if (NvmlHelper.TryGetPowerLimitBounds(out int minimum, out int maximum, out int current))
@@ -174,7 +178,7 @@ internal static class NucGpuPower
         detail = "";
         if (!AcpiDriverEc.TryReadByte(CtrlAddress, out byte current))
         {
-            detail = $" ctrl{bit}=读失败";
+            detail = $" ctrl{bit}=" + LocalizedText.T("读失败", "read failed");
             return false;
         }
         int value = on ? (current | (1 << bit)) : (current & ~(1 << bit));

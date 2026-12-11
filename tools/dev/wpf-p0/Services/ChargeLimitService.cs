@@ -155,8 +155,8 @@ internal sealed class ChargeLimitService : IChargeLimitService
             if (MechrevoLite.Hardware.EcChargeLimit.IsEcDirectWriteAllowed())
             {
                 bool ecOk = MechrevoLite.Hardware.EcChargeLimit.TrySet(highPercent, out int applied);
-                string detail = "EC 限充 high=" + highPercent + "%"
-                    + (applied > 0 ? " 回读=" + applied + "%" : "");
+                string detail = WpfStrings.L("EC 限充 high=", "EC charge limit high=") + highPercent + "%"
+                    + (applied > 0 ? WpfStrings.L(" 回读=", " read-back=") + applied + "%" : "");
                 return ecOk ? ServiceResult.Success(detail) : ServiceResult.Fail(detail);
             }
             bool ok = BatteryLimitWriter.TryEnable(lowPercent, highPercent, allowInitialDischarge: true, out string detail2);
@@ -185,7 +185,7 @@ internal sealed class ChargeLimitService : IChargeLimitService
             if (MechrevoLite.Hardware.EcChargeLimit.IsEcDirectWriteAllowed())
             {
                 bool ecOk = MechrevoLite.Hardware.EcChargeLimit.TrySet(100, out int applied);
-                string detail = "EC 限充恢复 100%" + (applied > 0 ? " 回读=" + applied + "%" : "");
+                string detail = WpfStrings.L("EC 限充恢复 100%", "EC charge limit restored to 100%") + (applied > 0 ? WpfStrings.L(" 回读=", " read-back=") + applied + "%" : "");
                 return ecOk ? ServiceResult.Success(detail) : ServiceResult.Fail(detail);
             }
             bool ok = BatteryLimitWriter.TryDisable(out string detail2);

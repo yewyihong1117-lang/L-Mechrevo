@@ -21,9 +21,9 @@ public partial class WaterCoolerCurveWindow : Window
         PumpStartValue.Text = WaterCoolerCurve.PumpStartTemp + "°C";
         PumpTurboValue.Text = WaterCoolerCurve.PumpTurboTemp + "°C";
         StatusText.Text = routing == null
-            ? "水冷未连接或不是 BLE 直连；曲线不可下发"
-            : (routing.IsBoundDevice ? "已绑定：" + routing.BoundDeviceName + " · " : "")
-                + (routing.CurveEnabled ? "曲线控制中" : "固定风扇档位");
+            ? WpfStrings.L("水冷未连接或不是 BLE 直连；曲线不可下发", "Water cooler not connected (or not a direct BLE link); the curve cannot be sent")
+            : (routing.IsBoundDevice ? WpfStrings.L("已绑定：", "Bound: ") + routing.BoundDeviceName + " · " : "")
+                + (routing.CurveEnabled ? WpfStrings.L("曲线控制中", "Curve control active") : WpfStrings.L("固定风扇档位", "Fixed fan profile"));
     }
 
     private void SetPreset(string name)
@@ -56,7 +56,9 @@ public partial class WaterCoolerCurveWindow : Window
             bool ok = await _routing.SetCurveAsync(points,
                 (int)Math.Round(PumpStartSlider.Value),
                 (int)Math.Round(PumpTurboSlider.Value));
-            StatusText.Text = ok ? "已应用（未验证）：曲线控制中" : "应用失败：当前水冷不是 BLE 直连或未连接";
+            StatusText.Text = ok
+                ? WpfStrings.L("已应用（未验证）：曲线控制中", "Applied (unverified): curve control active")
+                : WpfStrings.L("应用失败：当前水冷不是 BLE 直连或未连接", "Apply failed: the water cooler is not a direct BLE link or is not connected");
         }
         catch (Exception ex)
         {

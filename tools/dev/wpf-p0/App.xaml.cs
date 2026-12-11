@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Threading.Tasks;
+using L_Mechrevo.WpfP0.Resources;
 
 namespace L_Mechrevo.WpfP0;
 
@@ -190,7 +191,7 @@ public partial class App : Application
         L_Mechrevo.WpfP0.Services.WpfBackend.AttachLocalChannelEvidence();
         MechrevoLite.Mode.PerfModeRunner.RejectedDetailProvider = () =>
             L_Mechrevo.WpfP0.Services.WpfBackend.GcuPayloadMissing
-                ? "未安装或缺少控制组件（载荷缺失），请重装控制组件后再试"
+                ? WpfStrings.L("未安装或缺少控制组件（载荷缺失），请重装控制组件后再试", "The control component is missing (payload absent); reinstall it and try again")
                 : null;
         try
         {
@@ -291,7 +292,7 @@ public partial class App : Application
             args.Handled = true;
             try
             {
-                ToastService.Show("内部错误已记录，详情见 crash.txt", failure: true);
+                ToastService.Show(WpfStrings.L("内部错误已记录，详情见 crash.txt", "Internal error logged; see crash.txt for details"), failure: true);
             }
             catch
             {

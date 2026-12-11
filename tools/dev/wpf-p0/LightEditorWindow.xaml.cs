@@ -224,7 +224,7 @@ public partial class LightEditorWindow : Window
             if (_whiteBacklightOnly)
             {
                 // 白光键盘没有分区/彩虹，⛔ 不能再挂单分区那套说明和模式标题（会误导）。
-                HintText.Text = "键盘类型：白光";
+                HintText.Text = WpfStrings.L("键盘类型：白光", "Keyboard type: white backlight only");
                 StatusText.Text = "";
             }
             else

@@ -375,8 +375,10 @@ public partial class FanCurveWindow : Window
                 _syncingRespective = false;
             }
             StatusText.Text = ok
-                ? (requested ? "已开启 CPU/GPU 独立控制" : "已关闭 CPU/GPU 独立控制")
-                : "切换独立控制未生效（回读与请求不符）";
+                ? (requested
+                    ? WpfStrings.L("已开启 CPU/GPU 独立控制", "CPU/GPU independent control enabled")
+                    : WpfStrings.L("已关闭 CPU/GPU 独立控制", "CPU/GPU independent control disabled"))
+                : WpfStrings.L("切换独立控制未生效（回读与请求不符）", "Independent control did not take effect (read-back differs from request)");
             if (ok)
             {
                 ApplyRespectiveVisual(requested);

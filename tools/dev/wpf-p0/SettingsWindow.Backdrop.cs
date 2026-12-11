@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using MechrevoLite;
 using L_Mechrevo.WpfP0.Services;
+using L_Mechrevo.WpfP0.Resources;
 
 namespace L_Mechrevo.WpfP0;
 
@@ -33,7 +34,7 @@ public partial class SettingsWindow
             MicaTintText.Text = tint + "%";
             _syncingTint = false;
             MicaTintSlider.IsEnabled = mica;
-            MicaTintSlider.ToolTip = mica ? null : "先开启云母材质背景，强度才会生效";
+            MicaTintSlider.ToolTip = mica ? null : WpfStrings.L("先开启云母材质背景，强度才会生效", "Turn on the Mica backdrop first; the intensity applies only then");
         }
         catch
         {
@@ -53,17 +54,19 @@ public partial class SettingsWindow
         try
         {
             MicaTintSlider.IsEnabled = mica;
-            MicaTintSlider.ToolTip = mica ? null : "先开启云母材质背景，强度才会生效";
+            MicaTintSlider.ToolTip = mica ? null : WpfStrings.L("先开启云母材质背景，强度才会生效", "Turn on the Mica backdrop first; the intensity applies only then");
         }
         catch
         {
         }
         if (mica && !active)
         {
-            Status("云母材质背景：当前系统/窗口不支持（需 Win11 22H2+），已回退纯色");
+            Status(WpfStrings.L("云母材质背景：当前系统/窗口不支持（需 Win11 22H2+），已回退纯色", "Mica backdrop: not supported by this system/window (needs Win11 22H2+); fell back to a solid color"));
             return;
         }
-        Status(mica ? "云母材质背景：已开启" : "云母材质背景：已关闭");
+        Status(mica
+            ? WpfStrings.L("云母材质背景：已开启", "Mica backdrop: on")
+            : WpfStrings.L("云母材质背景：已关闭", "Mica backdrop: off"));
     }
 
     private void MicaTint_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -91,7 +94,7 @@ public partial class SettingsWindow
         {
             AppConfig.Flush();
             int tint = (int)Math.Round(MicaTintSlider.Value);
-            Status("云母强度：" + tint + "%" + (WindowBackdrop.Mode == BackdropMode.Mica ? "" : "（云母未开启，暂不生效）"));
+            Status(WpfStrings.L("云母强度：", "Mica intensity: ") + tint + "%" + (WindowBackdrop.Mode == BackdropMode.Mica ? "" : WpfStrings.L("（云母未开启，暂不生效）", " (Mica is off, so it has no effect yet)")));
         }
         catch
         {

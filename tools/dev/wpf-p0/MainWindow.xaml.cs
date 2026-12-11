@@ -1355,7 +1355,7 @@ public partial class MainWindow : Window
                 {
                     Content = displayLabel,
                     Style = (Style)FindResource("SegmentButton"),
-                    IsChecked = on,
+                    IsChecked = QuickSwitchService.ToCheckState(key, on),
                     Margin = new Thickness(0, 0, 8, 8),
                     MinWidth = 110,
                     ToolTip = QuickSwitchService.Tooltip(key)
@@ -1368,8 +1368,8 @@ public partial class MainWindow : Window
                     bool actual = _owner.WideMoreSwitches()
                         .SelectMany(groupItems => groupItems.Items)
                         .FirstOrDefault(item => item.Key == switchKey).On;
-                    tile.IsChecked = actual;
-                    StatusText.Text = (actual ? WpfStrings.QuickSwitchedOnPrefix : WpfStrings.QuickSwitchedOffPrefix) + displayLabel;
+                    tile.IsChecked = QuickSwitchService.ToCheckState(switchKey, actual);
+                    StatusText.Text = (QuickSwitchService.ToCheckState(switchKey, actual) ? WpfStrings.QuickSwitchedOnPrefix : WpfStrings.QuickSwitchedOffPrefix) + displayLabel;
                 };
                 row.Children.Add(tile);
             }
@@ -1397,7 +1397,7 @@ public partial class MainWindow : Window
             FrameworkElement icon = CreateWideQuickIcon(key, glyph);
             TextBlock state = new()
             {
-                Text = displayLabel + (on ? " · " + WpfStrings.StateOn : " · " + WpfStrings.StateOff),
+                Text = displayLabel + (QuickSwitchService.ToCheckState(key, on) ? " · " + WpfStrings.StateOn : " · " + WpfStrings.StateOff),
                 FontSize = 9,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
@@ -2930,7 +2930,7 @@ public partial class MainWindow : Window
         TextBlock fanLabel = new() { Text = WpfStrings.Fan, Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) };
         Grid.SetColumn(fanLabel, 2);
         combos.Children.Add(fanLabel);
-        _liquidFanCombo = CreateLiquidCombo(new[] { (WpfStrings.AutoOption, "-1"), ("40%", "0"), ("50%", "1"), ("60%", "2"), ("90%", "3"), ("自定义曲线", "curve") });
+        _liquidFanCombo = CreateLiquidCombo(new[] { (WpfStrings.AutoOption, "-1"), ("40%", "0"), ("50%", "1"), ("60%", "2"), ("90%", "3"), (WpfStrings.L("自定义曲线", "Custom curve"), "curve") });
         _liquidFanCombo.SelectionChanged += async (_, _) => await SetLiquidComboAsync(pump: false);
         Grid.SetColumn(_liquidFanCombo, 3);
         combos.Children.Add(_liquidFanCombo);
@@ -3221,7 +3221,7 @@ public partial class MainWindow : Window
                 }
                 if (_liquidLightStatus != null)
                 {
-                    _liquidLightStatus.Text = "水冷未连接";
+                    _liquidLightStatus.Text = WpfStrings.L("水冷未连接", "Water cooler not connected");
                 }
             }
             finally
@@ -3279,7 +3279,9 @@ public partial class MainWindow : Window
         int start = (int)Math.Round(_liquidPumpStartSlider?.Value ?? 55);
         int turbo = (int)Math.Round(_liquidPumpTurboSlider?.Value ?? 90);
         bool ok = await _owner.WideSetLiquidCurveAsync(_liquidCurveCanvas.Points, start, turbo);
-        StatusText.Text = ok ? "水冷曲线已应用（未验证）" : "水冷曲线应用失败：请确认 BLE 水冷已连接";
+        StatusText.Text = ok
+            ? WpfStrings.L("水冷曲线已应用（未验证）", "Water-cooler curve applied (unverified)")
+            : WpfStrings.L("水冷曲线应用失败：请确认 BLE 水冷已连接", "Failed to apply the water-cooler curve: make sure the BLE cooler is connected");
     }
 
     private static void SelectLiquidCombo(ComboBox? combo, int value)
@@ -3570,7 +3572,7 @@ public partial class MainWindow : Window
         left.Children.Add(header);
         left.Children.Add(new TextBlock
         {
-            Text = whiteBacklightOnly ? "键盘类型：白光" : WpfStrings.LightEditorWindow_xaml_Text,
+            Text = whiteBacklightOnly ? WpfStrings.L("键盘类型：白光", "Keyboard type: white backlight only") : WpfStrings.LightEditorWindow_xaml_Text,
             Style = (Style)FindResource("MutedText"),
             Margin = new Thickness(0, 8, 0, 0),
             TextWrapping = TextWrapping.Wrap
@@ -4479,7 +4481,7 @@ public partial class MainWindow : Window
                 }
                 return;
             case "赞助":
-                ShowInlineWindow(new SponsorWindow(), "赞助");
+                ShowInlineWindow(new SponsorWindow(), WpfStrings.L("赞助", "Sponsor"));
                 return;
             case "悬浮窗":
             case "诊断":
@@ -4504,8 +4506,20 @@ public partial class MainWindow : Window
     {
         if (_owner == null) return;
         await _owner.WideDockActionAsync(name);
-        StatusText.Text = name + WpfStrings.L(" 已执行", " executed");
+        StatusText.Text = DockLabel(name) + WpfStrings.L(" 已执行", " executed");
     }
+
+    /// <summary>导航按钮的 Tag 是内部标识（保持中文），这里只把它翻成要显示的文案。</summary>
+    private static string DockLabel(string tag) => tag switch
+    {
+        "悬浮窗" => WpfStrings.L("悬浮窗", "Overlay"),
+        "检查更新" => WpfStrings.L("检查更新", "Check for updates"),
+        "设置" => WpfStrings.L("设置", "Settings"),
+        "赞助" => WpfStrings.L("赞助", "Sponsor"),
+        "诊断" => WpfStrings.L("诊断", "Diagnostics"),
+        "退出" => WpfStrings.L("退出", "Exit"),
+        _ => tag,
+    };
 
     private void ShowInlineWindow(Window window, string title)
     {

@@ -115,7 +115,7 @@ public static class NucPerformanceMode
             // 原厂 Benchmark 档：固定 PL1=100W、PL2=110W，CPU 不再按普通狂暴的 EC 默认值。
             pl1 = 100;
             pl2 = 110;
-            detail = "极致狂暴 PL1=100 PL2=110 ";
+            detail = LocalizedText.T("极致狂暴 PL1=100 PL2=110 ", "Extreme Turbo PL1=100 PL2=110 ");
         }
         else
         {
@@ -123,12 +123,12 @@ public static class NucPerformanceMode
             if (!TryReadPower(pl1Reg, out pl1) || !TryReadPower(pl2Reg, out pl2))
             {
                 (pl1, pl2) = Fallback(visualMode);
-                detail = "默认寄存器读取失败，使用回退值 ";
+                detail = LocalizedText.T("默认寄存器读取失败，使用回退值 ", "Failed to read the default registers; using fallback values ");
             }
         }
         if (pl1 < 5 || pl1 > 200 || pl2 < 5 || pl2 > 250 || pl1 > pl2)
         {
-            detail += $"默认值异常 PL1={pl1} PL2={pl2}";
+            detail += LocalizedText.T($"默认值异常 PL1={pl1} PL2={pl2}", $"Abnormal default values PL1={pl1} PL2={pl2}");
             return false;
         }
 
@@ -150,7 +150,8 @@ public static class NucPerformanceMode
         bool read1 = TryRead(Pl1WriteAddress, out int rb1);
         bool read2 = TryRead(Pl2WriteAddress, out int rb2);
         bool read3 = TryRead(Pl4WriteAddress, out int rb3);
-        detail += $"PL1={pl1} PL2={pl2} PL4={pl4} 写入={write1 && write2 && write3} 回读={rb1}/{rb2}/{rb3} "
+        detail += $"PL1={pl1} PL2={pl2} PL4={pl4} " + LocalizedText.T("写入=", "write=") + (write1 && write2 && write3)
+            + LocalizedText.T(" 回读=", " read-back=") + $"{rb1}/{rb2}/{rb3} "
             + fanDetail + " " + fanTableDetail + " " + dstateDetail;
         // 风扇表失败不判整个模式失败，PL/模式字节仍按官方路径生效。
         return write1 && write2 && write3 && read1 && read2 && read3
@@ -164,7 +165,7 @@ public static class NucPerformanceMode
         _lastAppliedVisualMode = -1;
         if (!pl1.HasValue || !pl2.HasValue || !pl4.HasValue)
         {
-            detail = "自定义功耗墙不完整";
+            detail = LocalizedText.T("自定义功耗墙不完整", "Custom power limits incomplete");
             return false;
         }
         int p1 = Math.Clamp(pl1.Value, 5, 200);
@@ -250,8 +251,13 @@ public static class NucPerformanceMode
             + " · TCC=" + (tccViaSmu ? "SMU" : "0x" + tccRaw.ToString("X2")) + "(" + (tcc.HasValue ? "开" : "关") + ")"
             + (tccViaSmu ? "SMU 通道" : (tccDisabled ? "本机是风扇表跳过" : (tccSkip ? "回读一致跳过" : ""))) + " 写入=" + tccOk
             + " 回读=0x" + tccBack.ToString("X2"));
-        detail = "CPU 功耗 " + p1 + "/" + p2 + "/" + p4 + " W · 温度墙 " + (tcc.HasValue ? "开启" : "关闭")
-            + " · " + (allOk ? "已生效" : ((w1 && w2 && w3 && tccOk) ? "已应用（未验证）" : "未生效"));
+        detail = LocalizedText.T("CPU 功耗 ", "CPU power ") + p1 + "/" + p2 + "/" + p4 + " W · "
+            + LocalizedText.T("温度墙 ", "Temp wall ") + (tcc.HasValue ? LocalizedText.T("开启", "On") : LocalizedText.T("关闭", "Off"))
+            + " · " + (allOk
+                ? LocalizedText.T("已生效", "Applied")
+                : ((w1 && w2 && w3 && tccOk)
+                    ? LocalizedText.T("已应用（未验证）", "Applied (unverified)")
+                    : LocalizedText.T("未生效", "Not applied")));
         return allOk;
     }
 
@@ -264,7 +270,7 @@ public static class NucPerformanceMode
         detail = "";
         if (!tcc.HasValue)
         {
-            detail += "温度墙=未设置 ";
+            detail += LocalizedText.T("温度墙=未设置 ", "Temp wall=not set ");
             return true;
         }
         int target = Math.Clamp(tcc.Value, 60, 105);
@@ -278,7 +284,7 @@ public static class NucPerformanceMode
         }
         if (smu == null || !smu.IsInitialized)
         {
-            detail += "温度墙=" + target + "℃(SMU 不可用) ";
+            detail += LocalizedText.T("温度墙=", "Temp wall=") + target + "℃" + LocalizedText.T("(SMU 不可用) ", "(SMU unavailable) ");
             Logger.WriteError("[smu-wall] 温度墙未下发：SMU 会话不可用");
             return false;
         }
@@ -298,7 +304,8 @@ public static class NucPerformanceMode
         bool writeOk = status == PawnIO.SmuStatus.OK;
         // 有回读就按回读判，读不到时以命令被接受为准（不同固件对 Tctl 回读判据不一致）。
         bool verified = writeOk && (readback < 0 || readback == target);
-        detail += "温度墙=" + target + "℃(SMU " + status + (readback >= 0 ? " · 回读=" + readback + "℃" : " · 无回读") + ") ";
+        detail += LocalizedText.T("温度墙=", "Temp wall=") + target + "℃(SMU " + status
+            + (readback >= 0 ? LocalizedText.T(" · 回读=", " · read-back=") + readback + "℃" : LocalizedText.T(" · 无回读", " · no read-back")) + ") ";
         Logger.WriteLine("[smu-wall] 温度墙下发 target=" + target + "℃ ⇒ " + status + "(0x" + ((uint)status).ToString("X2")
             + ") 回读=" + (readback < 0 ? "读不到" : readback + "℃") + " 确认=" + verified);
         return verified;
@@ -311,7 +318,7 @@ public static class NucPerformanceMode
         const int LedAddress = 1957;
         if (!TryRead(LedAddress, out int current) || current < 0 || current > 255)
         {
-            detail = "ModeLED 读取失败";
+            detail = LocalizedText.T("ModeLED 读取失败", "ModeLED read failed");
             return false;
         }
         int mode = visualMode switch
@@ -331,7 +338,7 @@ public static class NucPerformanceMode
         int value = (current & 0xFC) | ledBits;
         bool write = TryWrite(LedAddress, value);
         bool read = TryRead(LedAddress, out int after);
-        detail = $"ModeLED mode={mode} bits={ledBits} 写入={write} 回读=0x{after:X2}";
+        detail = $"ModeLED mode={mode} bits={ledBits} " + LocalizedText.T("写入=", "write=") + write + LocalizedText.T(" 回读=", " read-back=") + $"0x{after:X2}";
         return write && read && (after & 0x03) == ledBits;
     }
 
@@ -340,7 +347,7 @@ public static class NucPerformanceMode
         detail = "";
         if (!TryRead(FanModeAddress, out int current) || current < 0 || current > 255)
         {
-            detail = "风扇模式读取失败";
+            detail = LocalizedText.T("风扇模式读取失败", "Fan mode read failed");
             return false;
         }
         int wanted = visualMode switch
@@ -352,7 +359,7 @@ public static class NucPerformanceMode
         int value = (current & 0xF0) | wanted;
         bool write = TryWrite(FanModeAddress, value);
         bool read = TryRead(FanModeAddress, out int back);
-        detail += $"FanMode=0x{value:X2} 写入={write} 回读=0x{back:X2}";
+        detail += $"FanMode=0x{value:X2} " + LocalizedText.T("写入=", "write=") + write + LocalizedText.T(" 回读=", " read-back=") + $"0x{back:X2}";
         return write && read && back == value;
     }
 
@@ -361,7 +368,7 @@ public static class NucPerformanceMode
         int value = visualMode == 1 ? 64 : 0;
         bool write = TryWrite(FanBoostAddress, value);
         bool read = TryRead(FanBoostAddress, out int back);
-        detail = $"FanBoost={value} 写入={write} 回读={back}";
+        detail = $"FanBoost={value} " + LocalizedText.T("写入=", "write=") + write + LocalizedText.T(" 回读=", " read-back=") + back;
         return write && read && back == value;
     }
 
@@ -377,18 +384,18 @@ public static class NucPerformanceMode
         }
         else if (!TryRead(defaultAddress, out defaultDState) || defaultDState < 0 || defaultDState > 7)
         {
-            detail = "DState 默认值读取失败";
+            detail = LocalizedText.T("DState 默认值读取失败", "DState default read failed");
             return false;
         }
         if (!TryRead(DStateAddress, out int current) || current < 0 || current > 255)
         {
-            detail = "DState 当前值读取失败";
+            detail = LocalizedText.T("DState 当前值读取失败", "DState current value read failed");
             return false;
         }
         int value = (current & 0xF8) | defaultDState;
         bool write = TryWrite(DStateAddress, value);
         bool read = TryRead(DStateAddress, out int back);
-        detail = $"DState 0x{value:X2} 写入={write} 回读=0x{back:X2}";
+        detail = $"DState 0x{value:X2} " + LocalizedText.T("写入=", "write=") + write + LocalizedText.T(" 回读=", " read-back=") + $"0x{back:X2}";
         return write && read && back == value;
     }
 

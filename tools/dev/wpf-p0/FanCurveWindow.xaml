@@ -37,7 +37,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="StatusText" Grid.Column="0" VerticalAlignment="Center" Style="{DynamicResource MutedText}"
-                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0" TextWrapping="Wrap" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <CheckBox x:Name="GcuRespectiveCheck" Content="{x:Static loc:WpfStrings.FanIndependentControl_Content}" IsChecked="False"
                           VerticalAlignment="Center" Margin="0,0,14,0" Visibility="Collapsed"

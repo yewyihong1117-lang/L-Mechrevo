@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using MechrevoLite;
+using L_Mechrevo.WpfP0.Resources;
 
 namespace L_Mechrevo.WpfP0.Services;
 
@@ -22,13 +23,13 @@ internal sealed class WmiAcpiComListener : IDisposable
             Type? type = Type.GetTypeFromProgID("WbemScripting.SWbemLocator");
             if (type == null)
             {
-                detail = "WbemScripting 不可用";
+                detail = WpfStrings.L("WbemScripting 不可用", "WbemScripting unavailable");
                 return false;
             }
             _locator = Activator.CreateInstance(type);
             if (_locator == null)
             {
-                detail = "创建 SWbemLocator 失败";
+                detail = WpfStrings.L("创建 SWbemLocator 失败", "Failed to create SWbemLocator");
                 return false;
             }
             dynamic locator = _locator;

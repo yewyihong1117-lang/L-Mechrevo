@@ -1504,7 +1504,7 @@ public partial class CustomModeWindow : Window
             {
                 if (!string.IsNullOrEmpty(prefix))
                 {
-                    Pl4UnitStatus.Text = prefix + "PL4 回读失败";
+                    Pl4UnitStatus.Text = prefix + WpfStrings.L("PL4 回读失败", "PL4 read-back failed");
                     // 读不到就回落后端判据，不要沿用旧判据。
                     L_Mechrevo.WpfP0.Services.WpfBackend.ClearPl4UnitOverride();
                 }
@@ -1532,7 +1532,7 @@ public partial class CustomModeWindow : Window
             {
                 _syncingPowerWalls = false;
             }
-            Pl4UnitStatus.Text = prefix + Pl4StatusText(doubleUnit, gateRaw) + " · PL4回读=" + watts + "W";
+            Pl4UnitStatus.Text = prefix + Pl4StatusText(doubleUnit, gateRaw) + WpfStrings.L(" · PL4回读=", " · PL4 read-back=") + watts + "W";
         }
         catch
         {
@@ -1558,7 +1558,7 @@ public partial class CustomModeWindow : Window
         }
         if (Pl4UnitAutoApply.TryGetDesired(out bool desired))
         {
-            Pl4UnitSavedHint.Text = desired ? "已设置双倍" : "已设置单倍";
+            Pl4UnitSavedHint.Text = desired ? WpfStrings.L("已设置双倍", "Set to double") : WpfStrings.L("已设置单倍", "Set to single");
             Pl4UnitSavedHint.Visibility = Visibility.Visible;
         }
         else
@@ -1583,7 +1583,7 @@ public partial class CustomModeWindow : Window
         }
         MechrevoLite.AppConfig.Set(key, defaultDouble ? 1 : 0);
         MechrevoLite.AppConfig.Flush();
-        Pl4UnitStatus.Text += " · 已记录默认=" + (defaultDouble ? "2W/LSB" : "1W/LSB");
+        Pl4UnitStatus.Text += WpfStrings.L(" · 已记录默认=", " · Captured default=") + (defaultDouble ? "2W/LSB" : "1W/LSB");
     }
 
     private bool ReadPl4Default()
@@ -1682,8 +1682,8 @@ public partial class CustomModeWindow : Window
                 if (L_Mechrevo.WpfP0.Services.WpfBackend.EcPl4TryRead(out bool actual, out byte raw))
                 {
                     Pl4UnitSwitch.IsChecked = actual;
-                    Pl4UnitStatus.Text = Pl4StatusText(actual, raw) + " · 本机不可写，仅显示";
-                    RefreshPl4Readback("仅预览 · ");
+                    Pl4UnitStatus.Text = Pl4StatusText(actual, raw) + WpfStrings.L(" · 本机不可写，仅显示", " · Not writable on this machine; display only");
+                    RefreshPl4Readback(WpfStrings.L("仅预览 · ", "Preview only · "));
                 }
             }
             finally
@@ -1882,8 +1882,8 @@ public partial class CustomModeWindow : Window
         {
             MemoryOffsetText.SetResourceReference(TextBox.ForegroundProperty, "TextBrush");
         }
-        CoreOffsetText.ToolTip = coreHigh ? $"核心偏移 {core} MHz 已超过安全提示线 {coreWarn} MHz，可能损坏硬件" : null;
-        MemoryOffsetText.ToolTip = memHigh ? $"显存偏移 {mem} MHz 已超过安全提示线 {memWarn} MHz，可能损坏硬件" : null;
+        CoreOffsetText.ToolTip = coreHigh ? WpfStrings.L($"核心偏移 {core} MHz 已超过安全提示线 {coreWarn} MHz，可能损坏硬件", $"Core offset {core} MHz exceeds the safety line {coreWarn} MHz; hardware damage is possible") : null;
+        MemoryOffsetText.ToolTip = memHigh ? WpfStrings.L($"显存偏移 {mem} MHz 已超过安全提示线 {memWarn} MHz，可能损坏硬件", $"Memory offset {mem} MHz exceeds the safety line {memWarn} MHz; hardware damage is possible") : null;
     }
 
     private async Task ApplyEcExperimentalCustomAsync()
@@ -1957,7 +1957,7 @@ public partial class CustomModeWindow : Window
             detail += " · " + customModeDetail;
             // 不显示的项：不下发、也不参与成功/失败判定。
             bool gpuPowerOk = true;
-            string gpuPowerDetail = "未显示（未下发）";
+            string gpuPowerDetail = WpfStrings.L("未显示（未下发）", "Not shown (not sent)");
             if (GpuTgpRow.IsVisible
                 && L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram is { } powerHw && edited.GpuTgp is int tgp && tgp > 0)
             {
