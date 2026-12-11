@@ -60,12 +60,24 @@ internal static class UpdateChecker
 		return $"{value}/api/update_check.php?version={Uri.EscapeDataString(version)}&channel={Uri.EscapeDataString(channel)}";
 	}
 
-	internal const string GitHubOwner = "LiangyuLu-lly";
-	internal const string GitHubRepo = "L-Mechrevo";
-	internal const string ForkOwner = "xmsjx";
-	internal const string ForkRepo = "L-Mechrevo-Next";
-	internal static readonly string GitHubReleasesApi = "https://api.github.com/repos/" + GitHubOwner + "/" + GitHubRepo + "/releases?per_page=30";
+	// 上游（原作者仓库）：只做只读版本提醒，绝不下载/覆盖其二进制。
+	internal const string UpstreamOwner = "LiangyuLu-lly";
+	internal const string UpstreamName = "L-Mechrevo";
+	/// <summary>上次合并上游时的基准版本；上游超过它才算有新版本。</summary>
+	internal const string UpstreamBaseVersion = "beta23.8.7";
+
+	// 本仓（fork）：唯一允许就地安装的更新源。
+	internal const string ForkOwner = "yewyihong1117-lang";
+	internal const string ForkRepo = "L-Mechrevo";
+	/// <summary>本仓当前展示版本；与 fork 的 tag_name 比较决定是否可自更新。</summary>
+	internal const string ForkVersion = "v1.0.0-en";
+
+	internal const string GitHubOwner = UpstreamOwner;
+	internal const string GitHubRepo = UpstreamName;
+	internal static readonly string GitHubReleasesApi = "https://api.github.com/repos/" + UpstreamOwner + "/" + UpstreamName + "/releases?per_page=30";
 	internal static readonly string ForkReleasesApi = "https://api.github.com/repos/" + ForkOwner + "/" + ForkRepo + "/releases?per_page=30";
+	internal static readonly string ForkLatestApi = "https://api.github.com/repos/" + ForkOwner + "/" + ForkRepo + "/releases/latest";
+	internal static readonly string UpstreamLatestApi = "https://api.github.com/repos/" + UpstreamOwner + "/" + UpstreamName + "/releases/latest";
 
 	/// <summary>从 GitHub Releases 读取最新应用包（排除 GCU 服务包等非应用发布）。</summary>
 	internal static async Task<UpdateInfo?> CheckSourcesAsync(bool force = false, string? versionOverride = null)
@@ -82,31 +94,114 @@ internal static class UpdateChecker
 			if (customInfo != null) UpdateAvailabilityChanged?.Invoke(customInfo.UpdateAvailable);
 			return customInfo;
 		}
-		bool checkDue = force || ShouldAutoCheckNow(DateTime.UtcNow);
+		// 安装源只用本仓（fork）；上游仓库只走 CheckDualAsync 的只读提醒，绝不从这里下载二进制。
 		UpdateInfo? primary = await CheckGitHubAsync(force, versionOverride).ConfigureAwait(false);
-		if (primary?.UpdateAvailable == true)
-		{
-			UpdateAvailabilityChanged?.Invoke(true);
-			return primary;
-		}
-		if (!checkDue && primary != null)
-		{
-			UpdateAvailabilityChanged?.Invoke(false);
-			return primary;
-		}
-		UpdateInfo? secondary = await CheckForkAsync(force: true, versionOverride).ConfigureAwait(false);
-		UpdateInfo? result = secondary?.UpdateAvailable == true ? secondary : primary ?? secondary;
-		if (result != null) UpdateAvailabilityChanged?.Invoke(result.UpdateAvailable);
-		Logger.WriteLine("更新检查：主源=" + (primary?.LatestVersion ?? "(无)") + " 副源=" + (secondary?.LatestVersion ?? "(无)") + " ⇒ 采用=" + (result?.LatestVersion ?? "(无)"));
-		return result;
+		if (primary != null) UpdateAvailabilityChanged?.Invoke(primary.UpdateAvailable);
+		Logger.WriteLine("更新检查：安装源=" + (primary?.LatestVersion ?? "(无)") + " 有更新=" + (primary?.UpdateAvailable == true));
+		return primary;
 	}
 
 	internal static Task<UpdateInfo?> CheckGitHubAsync(bool force = false, string? versionOverride = null)
-		=> CheckGitHubReleasesAsync(PrimaryReleasesApi, "主源", force, versionOverride, useCache: true);
+		=> CheckGitHubReleasesAsync(ForkReleasesApi, "本仓", force, versionOverride, useCache: true);
 
-	/// <summary>副源：本版发布仓库。</summary>
-	private static Task<UpdateInfo?> CheckForkAsync(bool force, string? versionOverride)
-		=> CheckGitHubReleasesAsync(SecondaryReleasesApi, "副源", force, versionOverride, useCache: false);
+	/// <summary>
+	/// 一次点击同时检查两处：本仓（可安装）与上游（只读提醒）。
+	/// 两个请求并行发出，任一失败都不影响另一处的结果。
+	/// </summary>
+	internal static async Task<DualUpdateResult> CheckDualAsync()
+	{
+		Task<UpdateInfo?> forkTask = CheckForkLatestAsync();
+		Task<UpstreamReleaseInfo?> upstreamTask = CheckUpstreamLatestAsync();
+		await Task.WhenAll(forkTask, upstreamTask).ConfigureAwait(continueOnCapturedContext: false);
+		UpdateInfo? fork = forkTask.Status == TaskStatus.RanToCompletion ? forkTask.Result : null;
+		UpstreamReleaseInfo? upstream = upstreamTask.Status == TaskStatus.RanToCompletion ? upstreamTask.Result : null;
+		if (fork != null) UpdateAvailabilityChanged?.Invoke(fork.UpdateAvailable);
+		Logger.WriteLine("双源检查：本仓=" + (fork?.LatestVersion ?? "(无)") + " 可更新=" + (fork?.UpdateAvailable == true)
+			+ " · 上游=" + (upstream?.Tag ?? "(无新版本)") + " · 基准=" + UpstreamBaseVersion);
+		return new DualUpdateResult(fork, upstream);
+	}
+
+	/// <summary>本仓 releases/latest → 可就地安装的更新信息（取 .zip 资产）。</summary>
+	private static async Task<UpdateInfo?> CheckForkLatestAsync()
+	{
+		JObject? release = await GetLatestReleaseAsync(ForkLatestApi, "本仓").ConfigureAwait(continueOnCapturedContext: false);
+		if (release == null) return null;
+		string? tag = Clean(release.Value<string>("tag_name"));
+		string latest = (tag ?? "").TrimStart('v', 'V');
+		if (string.IsNullOrWhiteSpace(latest))
+		{
+			Logger.WriteLine("本仓更新检测：tag_name 为空，忽略该 Release");
+			return null;
+		}
+		JArray? assets = release["assets"] as JArray;
+		JObject? zip = assets?.OfType<JObject>().FirstOrDefault(a =>
+		{
+			string? name = Clean(a.Value<string>("name"));
+			return name != null && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+		});
+		string? fileName = Clean(zip?.Value<string>("name"));
+		string? downloadUrl = Clean(zip?.Value<string>("browser_download_url"));
+		long? size = zip?.Value<long?>("size");
+		string? sha256 = null;
+		string? digest = Clean(zip?.Value<string>("digest"));
+		if (digest != null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+		{
+			sha256 = digest.Substring(7);
+		}
+		// 没有可下载的 .zip 就不算“可更新”，避免把用户引到一个装不了的版本。
+		bool newer = downloadUrl != null
+			&& UpdateVersion.Compare(latest, ForkVersion.TrimStart('v', 'V')) > 0;
+		return new UpdateInfo(ForkVersion, latest, "fork", false, newer,
+			Clean(release.Value<string>("published_at")), Clean(release.Value<string>("body")),
+			fileName, size, sha256, downloadUrl, Clean(release.Value<string>("html_url")),
+			null, null, null, null, null,
+			null, null, null, null);
+	}
+
+	/// <summary>上游 releases/latest → 仅当比基准版本新时返回，供界面只读展示。</summary>
+	private static async Task<UpstreamReleaseInfo?> CheckUpstreamLatestAsync()
+	{
+		JObject? release = await GetLatestReleaseAsync(UpstreamLatestApi, "上游").ConfigureAwait(continueOnCapturedContext: false);
+		if (release == null) return null;
+		string? tag = Clean(release.Value<string>("tag_name"));
+		if (string.IsNullOrWhiteSpace(tag))
+		{
+			Logger.WriteLine("上游更新检测：tag_name 为空，忽略该 Release");
+			return null;
+		}
+		if (!IsNewerGitHub(tag, UpstreamBaseVersion))
+		{
+			return null;
+		}
+		return new UpstreamReleaseInfo(tag!,
+			Clean(release.Value<string>("published_at")),
+			Clean(release.Value<string>("body")),
+			Clean(release.Value<string>("html_url")));
+	}
+
+	/// <summary>取单个 Release（releases/latest）。失败只记日志，返回 null。</summary>
+	private static async Task<JObject?> GetLatestReleaseAsync(string apiUrl, string source)
+	{
+		try
+		{
+			using HttpRequestMessage request = new(HttpMethod.Get, apiUrl);
+			request.Headers.UserAgent.ParseAdd("L-Mechrevo/" + ForkVersion);
+			request.Headers.Accept.ParseAdd("application/vnd.github+json");
+			using HttpResponseMessage response = await UpdateHttp.Check.SendAsync(request).ConfigureAwait(continueOnCapturedContext: false);
+			response.EnsureSuccessStatusCode();
+			string json = await response.Content.ReadAsStringAsync().ConfigureAwait(continueOnCapturedContext: false);
+			if (JObject.Parse(json) is not JObject release)
+			{
+				return null;
+			}
+			return release;
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteLine(source + "更新检测失败（静默跳过）：" + ex.GetType().Name + " " + ex.Message);
+			return null;
+		}
+	}
 
 	/// <summary>首次运行把主副源地址写进配置文件，之后改配置文件即可（界面不显示）。</summary>
 	private static void EnsureSourceConfig()
@@ -114,7 +209,7 @@ internal static class UpdateChecker
 		bool changed = false;
 		if (string.IsNullOrWhiteSpace(AppConfig.GetString("update_source_primary")))
 		{
-			AppConfig.Set("update_source_primary", "https://github.com/" + GitHubOwner + "/" + GitHubRepo + "/releases");
+			AppConfig.Set("update_source_primary", "https://github.com/" + ForkOwner + "/" + ForkRepo + "/releases");
 			changed = true;
 		}
 		if (string.IsNullOrWhiteSpace(AppConfig.GetString("update_source_secondary")))
@@ -483,6 +578,12 @@ internal static class UpdateChecker
 		}
 		return new UpdateInfo(text ?? "", text2, Clean(jObject2.Value<string>("channel")) ?? "", jObject2.Value<bool?>("channel_fallback") == true, updateAvailable, Clean(jObject2.Value<string>("release_date")), Clean(jObject2.Value<string>("notes")), Clean(jObject2.Value<string>("filename")), size, Clean(jObject2.Value<string>("sha256")), text3, Clean(jObject2.Value<string>("download_page")), text);
 	}
+
+	/// <summary>上游新版本（只读提醒用：只带展示所需字段，绝不含下载地址）。</summary>
+	internal sealed record UpstreamReleaseInfo(string Tag, string? Published, string? Notes, string? Url);
+
+	/// <summary>双源检查结果：Fork 可安装；Upstream 仅提醒。</summary>
+	internal sealed record DualUpdateResult(UpdateInfo? Fork, UpstreamReleaseInfo? Upstream);
 
 	private static string? Clean(string? value)
 	{

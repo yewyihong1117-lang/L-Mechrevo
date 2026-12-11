@@ -899,14 +899,14 @@
                        ValueChanged="MainScrollBar_ValueChanged" />
 
             <!-- 底部 dock：模仿原版悬浮底栏 -->
-            <Border Grid.Row="4" Margin="12,0,12,8" Background="{DynamicResource DockBrush}" CornerRadius="8" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="8,6">
+            <Border Grid.Row="4" Margin="8,0,8,8" Background="{DynamicResource DockBrush}" CornerRadius="8" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="6,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center" Margin="2,0,10,0">
-                        <TextBlock x:Name="StatusText" Text="{x:Static local:AppVersion.Display}" FontSize="12" />
+                    <StackPanel VerticalAlignment="Center" Margin="2,0,6,0">
+                        <TextBlock x:Name="StatusText" Text="{x:Static local:AppVersion.Display}" FontSize="9" MaxWidth="52" TextTrimming="CharacterEllipsis" ToolTip="{x:Static local:AppVersion.Display}" />
                     </StackPanel>
                     <UniformGrid Grid.Column="1" Columns="6" VerticalAlignment="Center">
                         <Button x:Name="DockOverlayButton" Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="悬浮窗">
@@ -914,13 +914,13 @@
                                 <Rectangle Width="15" Height="15" HorizontalAlignment="Center" Fill="{DynamicResource MutedBrush}">
                         <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/Icons/ui-overlay.png" /></Rectangle.OpacityMask>
                     </Rectangle>
-                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_4}" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_4}" FontSize="9" HorizontalAlignment="Center" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{x:Static loc:WpfStrings.MainWindow_Text_4}" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="检查更新" Padding="0">
                             <StackPanel>
                                 <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{x:Static loc:WpfStrings.DockUpdateShort_Content}" FontSize="9" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                                <TextBlock Text="{x:Static loc:WpfStrings.DockUpdateShort_Content}" FontSize="9" HorizontalAlignment="Center" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{x:Static loc:WpfStrings.DockUpdateShort_Content}" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="设置">
@@ -928,7 +928,7 @@
                                 <Rectangle Width="15" Height="15" HorizontalAlignment="Center" Fill="{DynamicResource MutedBrush}">
                         <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/Icons/ui-settings.png" /></Rectangle.OpacityMask>
                     </Rectangle>
-                                <TextBlock Text="{x:Static loc:WpfStrings.InlineOverlayTitle_Text}" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                <TextBlock Text="{x:Static loc:WpfStrings.InlineOverlayTitle_Text}" FontSize="9" HorizontalAlignment="Center" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{x:Static loc:WpfStrings.InlineOverlayTitle_Text}" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="赞助">
@@ -936,7 +936,7 @@
                                 <Rectangle Width="15" Height="15" HorizontalAlignment="Center" Fill="{DynamicResource MutedBrush}">
                         <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/Icons/ui-donate.png" /></Rectangle.OpacityMask>
                     </Rectangle>
-                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_3}" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_3}" FontSize="9" HorizontalAlignment="Center" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{x:Static loc:WpfStrings.MainWindow_Text_3}" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="诊断">
@@ -944,7 +944,7 @@
                                 <Rectangle Width="15" Height="15" HorizontalAlignment="Center" Fill="{DynamicResource MutedBrush}">
                         <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/Icons/ui-diag.png" /></Rectangle.OpacityMask>
                     </Rectangle>
-                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_2}" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_2}" FontSize="9" HorizontalAlignment="Center" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{x:Static loc:WpfStrings.MainWindow_Text_2}" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="退出">
@@ -952,7 +952,7 @@
                                 <Rectangle Width="15" Height="15" HorizontalAlignment="Center" Fill="{DynamicResource MutedBrush}">
                         <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/Icons/ui-quit.png" /></Rectangle.OpacityMask>
                     </Rectangle>
-                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text}" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text}" FontSize="9" HorizontalAlignment="Center" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{x:Static loc:WpfStrings.MainWindow_Text}" />
                             </StackPanel>
                         </Button>
                     </UniformGrid>

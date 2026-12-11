@@ -1674,21 +1674,39 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         try
         {
             StatusText.Text = WpfStrings.UpdateChecking;
-            MechrevoLite.Update.UpdateInfo? info = await MechrevoLite.Update.UpdateChecker.CheckGitHubAsync(force: true);
-            if (info == null)
+            // 一次点击同时查两处：本仓（可安装）+ 上游（只读提醒）。
+            MechrevoLite.Update.UpdateChecker.DualUpdateResult dual =
+                await MechrevoLite.Update.UpdateChecker.CheckDualAsync();
+            MechrevoLite.Update.UpdateInfo? fork = dual.Fork;
+            if (fork == null && dual.Upstream == null)
             {
                 string noResult = WpfStrings.UpdateCheckFailedPrefix + WpfStrings.UpdateCheckNoResult;
                 StatusText.Text = noResult;
                 return noResult;
             }
-            if (!info.UpdateAvailable)
+            // 上游只读：只显示 tag / 日期 / 发布说明，绝不下发任何上游二进制。
+            if (dual.Upstream != null)
             {
-                string latest = WpfStrings.UpdateLatestPrefix + L_Mechrevo.WpfP0.Services.WpfBackend.ReleaseVersion;
-                StatusText.Text = latest;
-                return latest;
+                new UpstreamNoticeWindow(dual.Upstream) { Owner = this }.ShowDialog();
             }
-            new UpdateWindow(info) { Owner = this }.ShowDialog();
-            return WpfStrings.L("发现新版本", "New version available");
+            if (fork?.UpdateAvailable == true)
+            {
+                new UpdateWindow(fork) { Owner = this }.ShowDialog();
+                return WpfStrings.L("发现新版本", "New version available");
+            }
+            if (dual.Upstream != null)
+            {
+                string upstreamStatus = WpfStrings.L(
+                    "上游有新版本: " + dual.Upstream.Tag + " (点击查看)",
+                    "Upstream update: " + dual.Upstream.Tag + " (click to view)");
+                StatusText.Text = upstreamStatus;
+                return upstreamStatus;
+            }
+            string latest = WpfStrings.L(
+                "已是最新: v1.0.0-en (上游基准 beta23.8.7)",
+                "Up to date: v1.0.0-en (base beta23.8.7)");
+            StatusText.Text = latest;
+            return latest;
         }
         catch (Exception ex)
         {
