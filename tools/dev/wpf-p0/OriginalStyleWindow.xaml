@@ -1,4 +1,4 @@
-﻿<Window xmlns:loc="clr-namespace:L_Mechrevo.WpfP0.Resources" x:Class="L_Mechrevo.WpfP0.OriginalStyleWindow"
+<Window xmlns:loc="clr-namespace:L_Mechrevo.WpfP0.Resources" x:Class="L_Mechrevo.WpfP0.OriginalStyleWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -917,10 +917,10 @@
                                 <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_4}" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="检查更新">
+                        <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="检查更新" Padding="0">
                             <StackPanel>
                                 <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{x:Static loc:WpfStrings.CheckUpdateButton_Content}" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                <TextBlock Text="{x:Static loc:WpfStrings.DockUpdateShort_Content}" FontSize="9" HorizontalAlignment="Center" Margin="0,1,0,0" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource DockButton}" Click="DockButton_Click" Tag="设置">

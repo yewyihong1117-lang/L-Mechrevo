@@ -52,6 +52,20 @@ internal static class AcpiGpuHotSwitch
     {
         active = false;
         detail = "";
+        // PnP 设备节点是权威状态：节点已禁用 ⇒ 就是“核显省电已开启”，
+        // 即使 ACPI 档位回读仍停在 Off，也不能把 UI 翻回 Off。
+        try
+        {
+            if (FindNvidiaInstance(out _, out bool pnpEnabled) && !pnpEnabled)
+            {
+                active = true;
+                detail = "独显设备节点已禁用";
+                return true;
+            }
+        }
+        catch
+        {
+        }
         if (!IsSupported)
         {
             if (!FindNvidiaInstance(out string instance, out bool enabled))

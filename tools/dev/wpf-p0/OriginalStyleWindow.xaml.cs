@@ -6203,11 +6203,24 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         {
             return;
         }
+        int saveMode = MechrevoLite.AppConfig.Get("acpi_igpu_auto", 0) != 0
+            ? 3
+            : L_Mechrevo.WpfP0.Services.WpfBackend.IgpuOnlySaveMode;
+        // PnP 设备节点是唯一事实来源：设备被禁用/不在总线 ⇒ 一律显示 On，ACPI 回读不能再把它翻回 Off。
+        if (saveMode != 3 && MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled())
+        {
+            saveMode = 0;
+        }
+        if (saveMode == 0 && !MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled())
+        {
+            // ACPI 回读说 On、但设备节点仍启用 ⇒ 如实显示 Off，不谎报 Current: On。
+            saveMode = 1;
+        }
         ApplyIgpuVisual(new IgpuVisualSnapshot(
             _backendProbe?.CurrentGpuMode ?? hardware.GpuMode,
             L_Mechrevo.WpfP0.Services.WpfBackend.SupportsGpuHotSwap,
             _backendProbe?.HasPendingGpuRestart == true,
-            MechrevoLite.AppConfig.Get("acpi_igpu_auto", 0) != 0 ? 3 : L_Mechrevo.WpfP0.Services.WpfBackend.IgpuOnlySaveMode,
+            saveMode,
             L_Mechrevo.WpfP0.Services.WpfBackend.IgpuSwitchSupported));
     }
 
@@ -6229,7 +6242,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         if (_igpuSavingLabel != null)
         {
             _igpuSavingLabel.Text = snapshot.SwitchSupported
-                ? "核显省电（热切）" : "静默独显";
+                ? WpfStrings.L("核显省电（热切）", "iGPU Saving")
+                : WpfStrings.L("静默独显", "Silent dGPU");
         }
         int mode = snapshot.SaveMode;
         if (IgpuSavingOffPreview != null) IgpuSavingOffPreview.IsChecked = mode == 1;
@@ -6262,11 +6276,22 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 var hardware = probe?.Hw;
                 if (hardware != null)
                 {
+                    int saveMode = MechrevoLite.AppConfig.Get("acpi_igpu_auto", 0) != 0
+                        ? 3
+                        : L_Mechrevo.WpfP0.Services.WpfBackend.IgpuOnlySaveMode;
+                    if (saveMode != 3 && MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled())
+                    {
+                        saveMode = 0;
+                    }
+                    if (saveMode == 0 && !MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled())
+                    {
+                        saveMode = 1;
+                    }
                     snapshot = new IgpuVisualSnapshot(
                         probe?.CurrentGpuMode ?? hardware.GpuMode,
                         L_Mechrevo.WpfP0.Services.WpfBackend.SupportsGpuHotSwap,
                         probe?.HasPendingGpuRestart == true,
-                        MechrevoLite.AppConfig.Get("acpi_igpu_auto", 0) != 0 ? 3 : L_Mechrevo.WpfP0.Services.WpfBackend.IgpuOnlySaveMode,
+                        saveMode,
                         L_Mechrevo.WpfP0.Services.WpfBackend.IgpuSwitchSupported);
                 }
             }
@@ -6382,6 +6407,57 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
     }
 
+    /// <summary>ON/OFF/AUTO → 本次是否要把独显从 PCIe 摘掉（AUTO 与自动切换同判据）。</summary>
+    private static bool IsIgpuSavingOn(string mode)
+    {
+        if (string.Equals(mode, "ON", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (string.Equals(mode, "OFF", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        bool acOnline = System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus
+            == System.Windows.Forms.PowerLineStatus.Online;
+        bool externalMonitor = System.Windows.Forms.Screen.AllScreens.Length > 1;
+        return !acOnline && !externalMonitor;
+    }
+
+    /// <summary>
+    /// 统一 PnP 切换入口：Wide / Mini / AUTO 自动路径都调这里。
+    /// 关设备前先释放 NVAPI/NVML 句柄，避免自身句柄 veto 掉 <c>CM_Disable_DevNode</c>。
+    /// </summary>
+    private static bool ApplyDgpuPnpState(bool on, out string detail)
+    {
+        detail = "";
+        try
+        {
+            if (on)
+            {
+                MechrevoLite.Gpu.NVidia.NvidiaGpuControl.ReleaseGlobalHandles();
+                // 禁用前先杀非系统 dGPU 应用（TryDisable 内部回调，先于 CM_Disable_DevNode）。
+                MechrevoLite.Gpu.DgpuDeviceControl.BeforeDisable = () =>
+                {
+                    try
+                    {
+                        L_Mechrevo.WpfP0.Services.WpfBackend.IgpuKillClosableOccupants(out _);
+                    }
+                    catch
+                    {
+                    }
+                };
+                return MechrevoLite.Gpu.DgpuDeviceControl.TryDisable(out detail);
+            }
+            return MechrevoLite.Gpu.DgpuDeviceControl.TryEnable(out detail);
+        }
+        catch (Exception ex)
+        {
+            detail = ex.GetType().Name + ": " + ex.Message;
+            return false;
+        }
+    }
+
     private async Task SwitchAcpiIgpuSavingAsync(string mode)
     {
         if (_igpuSavingBusy)
@@ -6428,21 +6504,37 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                     await Task.Delay(500);
                 }
             }
+            if (on)
+            {
+                // 先放掉本进程的 NVAPI/NVML 句柄，否则设备节点禁用会被自身句柄 veto。
+                MechrevoLite.Gpu.NVidia.NvidiaGpuControl.ReleaseGlobalHandles();
+            }
             string detail = "";
             bool ok = await Task.Run(() =>
                 L_Mechrevo.WpfP0.Services.WpfBackend.IgpuTrySetOnly(on, stopDisplayContainer: true, out detail));
-            if (ok)
+            // PnP 设备节点才是热切换的真结果：ACPI 档位即使失败，也照样尝试摘/挂独显。
+            string pnpDetail = "";
+            bool pnpOk = ApplyDgpuPnpState(on, out pnpDetail);
+            // 只有 PnP 节点真的被禁用/消失才算 On；绝不能只凭 ACPI 回读报 Current: On。
+            bool pnpConfirmed = MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled();
+            bool effective = on ? (pnpOk && pnpConfirmed) : (ok || pnpOk);
+            if (effective)
             {
                 L_Mechrevo.WpfP0.Services.WpfBackend.SetAcpiIgpuOnlyState(on);
                 MechrevoLite.AppConfig.Set("acpi_igpu_auto", autoMode ? 1 : 0);
                 MechrevoLite.AppConfig.Flush();
-                if (on && forcedSilence) L_Mechrevo.WpfP0.Services.WpfBackend.IgpuMarkForcedSilence();
+                if (on && (forcedSilence || pnpOk)) L_Mechrevo.WpfP0.Services.WpfBackend.IgpuMarkForcedSilence();
                 if (!on) L_Mechrevo.WpfP0.Services.WpfBackend.IgpuClearForcedSilence();
-                StatusText.Text = autoMode ? "核显省电自动模式已启用" : (on ? "核显省电已开启" : "独显已恢复");
+                StatusText.Text = autoMode
+                    ? WpfStrings.L("核显省电自动模式已启用", "iGPU saving auto enabled")
+                    : (on ? WpfStrings.L("核显省电已开启", "iGPU saving enabled")
+                          : WpfStrings.L("独显已恢复", "dGPU restored"));
             }
             else
             {
-                StatusText.Text = (on ? "核显省电开启失败：" : "独显恢复失败：") + detail;
+                StatusText.Text = (on
+                    ? WpfStrings.L("核显省电开启失败：", "iGPU saving enable failed: ")
+                    : WpfStrings.L("独显恢复失败：", "dGPU restore failed: ")) + detail + " · " + pnpDetail;
             }
             VisualiseIgpuSaving();
         }
@@ -6486,7 +6578,11 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         {
             return;
         }
-        if (L_Mechrevo.WpfP0.Services.WpfBackend.IgpuOnlySaveMode == target)
+        bool targetOn = IsIgpuSavingOn(mode);
+        bool pnpSatisfied = targetOn
+            ? MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled()
+            : !MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled();
+        if (L_Mechrevo.WpfP0.Services.WpfBackend.IgpuOnlySaveMode == target && pnpSatisfied)
         {
             VisualiseIgpuSaving();
             return;
@@ -6514,10 +6610,20 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                     occupancyConfirmed = true;
                 }
             }
+            if (targetOn)
+            {
+                MechrevoLite.Gpu.NVidia.NvidiaGpuControl.ReleaseGlobalHandles();
+            }
             bool ok = await service.SetIGpuOnlySaveMode(mode);
             await service.RecheckIgpuOnlySaveModeAsync();
+            // PnP 设备节点 = 真实结果：ACPI 服务回读失败也照样尝试摘/挂独显。
+            string pnpDetail = "";
+            bool pnpOk = ApplyDgpuPnpState(targetOn, out pnpDetail);
             VisualiseIgpuSaving();
-            if (ok)
+            bool effective = targetOn
+                ? (pnpOk && MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled())
+                : (ok || pnpOk);
+            if (effective)
             {
                 StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_33 + IgpuSavingPreviewStatus.Text;
                 return;
@@ -6525,10 +6631,14 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             bool forced = await TryForceIgpuSavingAsync(mode, occupancyConfirmed);
             if (forced)
             {
+                ApplyDgpuPnpState(targetOn, out _);
                 await service.RecheckIgpuOnlySaveModeAsync();
-                VisualiseIgpuSaving();
-                StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_34;
-                return;
+                if (!targetOn || MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled())
+                {
+                    VisualiseIgpuSaving();
+                    StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_34;
+                    return;
+                }
             }
             if (previous != -1)
             {
@@ -8271,6 +8381,12 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     }
     private string SensorLine(bool cpu)
     {
+        // 独显已禁用/不在总线/睡眠：不要显示会过期的温度，统一显示 GPU --。
+        if (!cpu && MechrevoLite.Gpu.DgpuDeviceControl.Read() is MechrevoLite.Gpu.DgpuPnpState.Disabled
+            or MechrevoLite.Gpu.DgpuPnpState.Absent or MechrevoLite.Gpu.DgpuPnpState.Asleep)
+        {
+            return "GPU --";
+        }
         var hw = L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram;
         L_Mechrevo.WpfP0.Services.SensorSnapshot? snapshot = _services?.Sensors.Read();
         int temp = cpu ? (snapshot?.CpuTempC ?? 0) : (snapshot?.GpuTempC ?? 0);
@@ -10214,8 +10330,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         bool ok = _backendProbe.ApplyFanTier(tier, modeId);
         RefreshFanSpeedRow();
         StatusText.Text = ok
-            ? ("风扇档位已切换：" + MechrevoLite.Hardware.EcFanTier.TierName(tier))
-            : "风扇档位写入失败";
+            ? (WpfStrings.L("风扇档位已切换：", "Fan tier switched: ") + MechrevoLite.Hardware.EcFanTier.TierName(tier))
+            : WpfStrings.L("风扇档位写入失败", "Failed to write fan tier");
     }
 
     private async void GpuOverclock_Click(object sender, RoutedEventArgs e)

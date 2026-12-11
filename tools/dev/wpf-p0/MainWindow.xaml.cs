@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -445,16 +445,31 @@ public partial class MainWindow : Window
         SetMetric(_cpuMetrics, 1, snapshot.CpuUsagePercent, "%");
         SetMetric(_cpuMetrics, 2, snapshot.CpuPowerWatts ?? double.NaN, "W");
         SetMetric(_cpuMetrics, 3, snapshot.CpuFrequencyMhz, "MHz");
-        SetMetric(_gpuMetrics, 0, snapshot.GpuTempC, "℃");
-        SetMetric(_gpuMetrics, 1, snapshot.GpuUsagePercent, "%");
-        SetMetric(_gpuMetrics, 2, snapshot.GpuPowerWatts ?? double.NaN, "W");
-        SetMetric(_gpuMetrics, 3, snapshot.GpuCoreFrequencyMhz, "MHz");
-        SetMetric(_gpuMetrics, 4, snapshot.GpuMemoryClockMhz ?? 0, "MHz");
+        // 设备节点被禁用/不在总线：GPU 卡片显示 Disabled/Asleep（-- °C / 0% / -- MHz），
+        // 绝不回落到可能过期的后端快照，也不触发 NVAPI。
+        bool gpuGone = MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled();
+        if (gpuGone)
+        {
+            SetMetric(_gpuMetrics, 0, double.NaN, "℃");
+            SetMetric(_gpuMetrics, 1, double.NaN, "%");
+            SetMetric(_gpuMetrics, 2, double.NaN, "W");
+            SetMetric(_gpuMetrics, 3, double.NaN, "MHz");
+            SetMetric(_gpuMetrics, 4, double.NaN, "MHz");
+            _gpuFanRing?.SetValue(0, fanMax, "rpm", null);
+        }
+        else
+        {
+            SetMetric(_gpuMetrics, 0, snapshot.GpuTempC, "℃");
+            SetMetric(_gpuMetrics, 1, snapshot.GpuUsagePercent, "%");
+            SetMetric(_gpuMetrics, 2, snapshot.GpuPowerWatts ?? double.NaN, "W");
+            SetMetric(_gpuMetrics, 3, snapshot.GpuCoreFrequencyMhz, "MHz");
+            SetMetric(_gpuMetrics, 4, snapshot.GpuMemoryClockMhz ?? 0, "MHz");
+            _gpuFanRing?.SetValue(snapshot.GpuFanRpm, fanMax, "rpm", gpuFanFraction);
+        }
         _cpuFanRing?.SetValue(snapshot.CpuFanRpm, fanMax, "rpm", cpuFanFraction);
-        _gpuFanRing?.SetValue(snapshot.GpuFanRpm, fanMax, "rpm", gpuFanFraction);
         bool dutyVisible = L_Mechrevo.WpfP0.Services.WpfBackend.FanDutyVisible();
         if (_cpuDutyText != null) _cpuDutyText.Text = dutyVisible ? (WpfStrings.MainWindow_xaml_Text_2 + snapshot.CpuFanDutyPercent + "%") : "";
-        if (_gpuDutyText != null) _gpuDutyText.Text = dutyVisible ? (WpfStrings.MainWindow_xaml_Text_2 + snapshot.GpuFanDutyPercent + "%") : "";
+        if (_gpuDutyText != null) _gpuDutyText.Text = (!gpuGone && dutyVisible) ? (WpfStrings.MainWindow_xaml_Text_2 + snapshot.GpuFanDutyPercent + "%") : "";
     }
 
     private static void SetMetric(List<(RoundedBar Bar, TextBlock Value, string Unit)> metrics, int index, double value, string unit)
@@ -1953,6 +1968,7 @@ public partial class MainWindow : Window
             button.Click += async (_, _) =>
             {
                 foreach (ToggleButton other in _igpuSavingButtons) other.IsChecked = ReferenceEquals(other, button);
+                // Wide / Mini 共用同一个切换入口（owner.SwitchIgpuSavingAsync → PnP 禁用/启用）。
                 await _owner.WideSetIgpuSavingAsync(mode);
                 RefreshIgpuSaving();
             };
@@ -1973,6 +1989,11 @@ public partial class MainWindow : Window
         bool supported = _owner.WideIgpuSavingSupported || UiQaShowAll.Enabled;
         HomeIgpuSavingPanel.Visibility = supported ? Visibility.Visible : Visibility.Collapsed;
         int mode = _owner.WideIgpuSavingMode;
+        // 设备节点真被禁用 ⇒ 即使 ACPI 档位回读仍是 Off，界面也必须显示 Current: On。
+        if (supported && mode != 0 && MechrevoLite.Gpu.DgpuDeviceControl.IsDisabled())
+        {
+            mode = 0;
+        }
         foreach (ToggleButton button in _igpuSavingButtons)
         {
             button.IsEnabled = supported;

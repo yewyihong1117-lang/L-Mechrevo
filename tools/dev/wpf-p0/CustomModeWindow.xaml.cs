@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -391,11 +391,21 @@ public partial class CustomModeWindow : Window
     /// <summary>与各项控件一一对应的用户可读名称（顺序必须与 BuildUiSignature 一致）。</summary>
     private static readonly string[] SignatureLabels =
     {
-        "CPU 功耗 SPL", "CPU 功耗 sPPT", "CPU 功耗 fPPT", "CPU 温度墙", "GPU 动态加速",
-        "GPU 功耗上限", "风扇灵敏度", "GPU 核心偏移", "GPU 显存偏移", "STAPM 时间",
-        "SMU 慢速功率", "SMU 慢速时间", "SMU 快速时间", "GPU 功耗限制", "CPU 温度墙开关",
-        "GPU 动态加速开关", "风扇灵敏度开关", "GPU 超频开关", "Windows 电源模式", "电源计划",
-        "CPU 睿频模式", "风扇档", "屏幕刷新率", WpfStrings.L("处理器最大频率（插电）", "CPU max frequency (AC)"), WpfStrings.L("处理器最大频率（离电）", "CPU max frequency (Bat)")
+        WpfStrings.L("CPU 功耗 SPL", "CPU Power SPL"), WpfStrings.L("CPU 功耗 sPPT", "CPU Power sPPT"),
+        WpfStrings.L("CPU 功耗 fPPT", "CPU Power fPPT"), WpfStrings.L("CPU 温度墙", "CPU Temp wall"),
+        WpfStrings.L("GPU 动态加速", "GPU Dynamic Boost"),
+        WpfStrings.L("GPU 功耗上限", "GPU power limit"), WpfStrings.L("风扇灵敏度", "Fan sensitivity"),
+        WpfStrings.L("GPU 核心偏移", "GPU core offset"), WpfStrings.L("GPU 显存偏移", "GPU memory offset"),
+        WpfStrings.L("STAPM 时间", "STAPM time"),
+        WpfStrings.L("SMU 慢速功率", "SMU slow power"), WpfStrings.L("SMU 慢速时间", "SMU slow time"),
+        WpfStrings.L("SMU 快速时间", "SMU fast time"), WpfStrings.L("GPU 功耗限制", "GPU power cap"),
+        WpfStrings.L("CPU 温度墙开关", "CPU temp wall switch"),
+        WpfStrings.L("GPU 动态加速开关", "GPU Dynamic Boost switch"), WpfStrings.L("风扇灵敏度开关", "Fan sensitivity switch"),
+        WpfStrings.L("GPU 超频开关", "GPU OC switch"), WpfStrings.L("Windows 电源模式", "Windows power mode"),
+        WpfStrings.L("电源计划", "Power plan"),
+        WpfStrings.L("CPU 睿频模式", "CPU boost mode"), WpfStrings.L("风扇档", "Fan tier"),
+        WpfStrings.L("屏幕刷新率", "Refresh rate"),
+        WpfStrings.L("处理器最大频率（插电）", "CPU max frequency (AC)"), WpfStrings.L("处理器最大频率（离电）", "CPU max frequency (Bat)")
     };
 
     /// <summary>列出与"已应用配置"不一致的项；没有可比的快照时退回通用文案。</summary>
@@ -1960,7 +1970,7 @@ public partial class CustomModeWindow : Window
             if (!ocVisible)
             {
                 // 超频项没显示 ⇒ 不下发、不检查（原来会因"直写初始化失败"把整体判成部分失败）。
-                detail += " · GPU超频=未显示";
+                detail += WpfStrings.L(" · GPU超频=未显示", " · GPU OC = not shown");
             }
             else if (L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram is not { } ocHw)
             {
@@ -1969,7 +1979,7 @@ public partial class CustomModeWindow : Window
             else if (!ocHw.EnsureDirectGpuOverclock())
             {
                 gpuOk = false;
-                detail += " · GPU超频直写初始化失败";
+                detail += WpfStrings.L(" · GPU超频直写初始化失败", " · GPU OC direct write init failed");
             }
             else
             {
@@ -1985,7 +1995,7 @@ public partial class CustomModeWindow : Window
                 }
             }
             bool fanOk = true;
-            string fanDetail = "未启用曲线";
+            string fanDetail = WpfStrings.L("未启用曲线", "Fan curve off");
             // 灵敏度是独立项：即使风扇曲线关闭，也要把 FanRamp(1927) 写进去。
             bool ramp = true;
             string rampDetail = "";
@@ -2003,7 +2013,7 @@ public partial class CustomModeWindow : Window
                 bool curveOk = L_Mechrevo.WpfP0.Services.NucPerfApplyService.ApplyFanCurve(
                     cpuFan, gpuFan, out string curveDetail, out string isoDetail);
                 fanOk = fanOk && curveOk;
-                fanDetail += " · 曲线=" + curveDetail + " · " + isoDetail;
+                fanDetail += WpfStrings.L(" · 曲线=", " · Curve=") + curveDetail + " · " + isoDetail;
             }
             _settings = edited;
             _dirty = false;
@@ -2012,17 +2022,22 @@ public partial class CustomModeWindow : Window
             string gpuBits = "";
             if (edited.GpuDynamicBoostOn == true)
             {
-                gpuBits += "动态加速 " + (edited.GpuDynamicBoost ?? 0) + " W · ";
+                gpuBits += WpfStrings.L("动态加速 ", "Dynamic Boost ") + (edited.GpuDynamicBoost ?? 0) + " W · ";
             }
             gpuBits += edited.GpuOverclockOn == true
-                ? "核心 +" + (edited.GpuCoreOffset ?? 0) + " MHz · 显存 +" + (edited.GpuMemoryOffset ?? 0) + " MHz"
-                : "超频关闭";
-            string gpuSummary = "显卡 " + gpuBits + " · " + (gpuOk ? "已应用（未验证）" : "未应用");
-            StatusText.Text = (cpuOk && gpuOk && gpuPowerOk && fanOk ? "已应用：" : "部分未应用：")
+                ? WpfStrings.L("核心 +", "Core +") + (edited.GpuCoreOffset ?? 0)
+                    + WpfStrings.L(" MHz · 显存 +", " MHz · VRAM +") + (edited.GpuMemoryOffset ?? 0) + " MHz"
+                : WpfStrings.L("超频关闭", "OC off");
+            string gpuSummary = WpfStrings.L("显卡 ", "GPU ")
+                + gpuBits + " · "
+                + (gpuOk ? WpfStrings.L("已应用（未验证）", "Applied (unverified)") : WpfStrings.L("未应用", "Not applied"));
+            StatusText.Text = (cpuOk && gpuOk && gpuPowerOk && fanOk
+                    ? WpfStrings.L("已应用：", "Applied: ")
+                    : WpfStrings.L("部分未应用：", "Partially applied: "))
                 + detail
                 + " · " + gpuSummary
-                + (gpuPowerOk ? "" : " · 显卡功耗未下发")
-                + (fanOk ? "" : " · 风扇曲线未写入");
+                + (gpuPowerOk ? "" : WpfStrings.L(" · 显卡功耗未下发", " · GPU power not applied"))
+                + (fanOk ? "" : WpfStrings.L(" · 风扇曲线未写入", " · Fan curve not written"));
             // 技术明细只进日志（界面只留结论，避免一堆地址/回读值糊在脸上）。
             Logger.WriteError("[gcu-ec] 自定义应用 cpu=" + cpuOk + " gpu=" + gpuOk + " fan=" + fanOk + " gpuPower=" + gpuPowerOk + " " + detail + " · " + gpuPowerDetail + " · " + fanDetail);
             await Task.CompletedTask;

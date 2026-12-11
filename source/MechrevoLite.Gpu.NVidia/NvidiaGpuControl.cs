@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MechrevoLite.Helpers;
+using MechrevoLite.Gpu;
 using NvAPIWrapper.GPU;
 using NvAPIWrapper.Native;
 using NvAPIWrapper.Native.GPU;
@@ -123,6 +124,13 @@ public class NvidiaGpuControl : IGpuControl, IDisposable, IGpuOverclockControl
 
 	internal static bool TryGetActiveDgpuApplications(out IReadOnlyList<DgpuApplication> applications)
 	{
+		// 设备被禁用/不在总线上时，连 NVAPI 枚举都不做（会唤醒独显）。
+		DgpuPnpState pnp = DgpuDeviceControl.Read();
+		if (pnp == DgpuPnpState.Absent || pnp == DgpuPnpState.Disabled || pnp == DgpuPnpState.Asleep)
+		{
+			applications = Array.Empty<DgpuApplication>();
+			return false;
+		}
 		PhysicalGPU internalDiscreteGpu = GetInternalDiscreteGpu();
 		if ((object)internalDiscreteGpu == null)
 		{
@@ -242,6 +250,21 @@ public class NvidiaGpuControl : IGpuControl, IDisposable, IGpuOverclockControl
 		{
 			return _lastState;
 		}
+		// 先读被动 PnP 状态：设备已禁用/不在总线上时绝不调用 NVAPI/NVML —— 任何一次调用
+		// 都会唤醒 PCIe 根端口，Hybrid 下把待机功耗从 ~9W 拉到 20W+。
+		DgpuPnpState pnp = DgpuDeviceControl.Read();
+		if (pnp == DgpuPnpState.Absent || pnp == DgpuPnpState.Disabled)
+		{
+			_lastState = GpuState.Off;
+			_lastStateTime = Environment.TickCount64;
+			return _lastState;
+		}
+		if (pnp == DgpuPnpState.Asleep)
+		{
+			_lastState = GpuState.Asleep;
+			_lastStateTime = Environment.TickCount64;
+			return _lastState;
+		}
 		try
 		{
 			PerformanceStateId currentPerformanceState = GPUApi.GetCurrentPerformanceState(_internalGpu.Handle);
@@ -265,7 +288,7 @@ public class NvidiaGpuControl : IGpuControl, IDisposable, IGpuOverclockControl
 
 	public int? ReadCurrentTemperature(bool log = false)
 	{
-		if (!IsValid)
+		if (!IsValid || GetGpuState() != GpuState.Active)
 		{
 			return null;
 		}
@@ -289,12 +312,14 @@ public class NvidiaGpuControl : IGpuControl, IDisposable, IGpuOverclockControl
 			return null;
 		}
 		GpuState gpuState = GetGpuState();
-		if (gpuState == GpuState.Off)
+		if (gpuState != GpuState.Active)
 		{
+			// 独显已禁用/睡眠：清掉旧温度，界面不再显示冻结的 42℃。
+			_lastTemp = null;
 			return null;
 		}
 		Task<int?>? readTask = _readTask;
-		if ((readTask == null || readTask.IsCompleted) && (gpuState == GpuState.Active || ShouldRefresh()))
+		if (readTask == null || readTask.IsCompleted)
 		{
 			_readTask = Task.Run(() =>
 			{
@@ -311,32 +336,49 @@ public class NvidiaGpuControl : IGpuControl, IDisposable, IGpuOverclockControl
 		return _lastTemp;
 	}
 
-	private bool ShouldRefresh()
-	{
-		int? lastTemp = _lastTemp;
-		if (!lastTemp.HasValue)
-		{
-			return true;
-		}
-		float num = HardwareControl.GetCPUTemp();
-		float num2 = (float)_lastTemp.Value - num;
-		if (num2 < 5f)
-		{
-			return false;
-		}
-		float num3 = Math.Clamp((num2 - 5f) / 15f, 0f, 1f);
-		int num4 = (int)(120000f - num3 * 115000f);
-		bool flag = Environment.TickCount > _lastTempTime + num4;
-		if (verboseLog)
-		{
-			Logger.WriteLine($"GPU Temp Refresh Interval: {num4}ms {flag}");
-		}
-		return flag;
-	}
-
 	public void Dispose()
 	{
+		ReleaseHandles();
+	}
+
+	/// <summary>
+	/// 释放本进程持有的 NVAPI/NVML 句柄：热切换禁用设备节点前必须调用，
+	/// 否则 <c>CM_Disable_DevNode</c> 会被自身句柄 veto（CR_REMOVE_VETOED）。
+	/// </summary>
+	public void ReleaseHandles()
+	{
+		try
+		{
+			NvmlHelper.Shutdown();
+		}
+		catch
+		{
+		}
 		_internalGpu = null;
+		_lastTemp = null;
+		_readTask = null;
+		_lastState = GpuState.Off;
+		_lastStateTime = -500L;
+	}
+
+	/// <summary>不依赖实例的全局句柄释放（UI 在调用禁用前使用）。</summary>
+	public static void ReleaseGlobalHandles()
+	{
+		try
+		{
+			NvmlHelper.Shutdown();
+		}
+		catch
+		{
+		}
+		try
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+		}
+		catch
+		{
+		}
 	}
 
 	public void KillGPUApps()
@@ -376,6 +418,12 @@ public class NvidiaGpuControl : IGpuControl, IDisposable, IGpuOverclockControl
 	{
 		if (!IsValid)
 		{
+			return false;
+		}
+		if (GetGpuState() != GpuState.Active)
+		{
+			CoreOffset = new GpuClockOffsetRange(0, 0, 0);
+			MemoryOffset = new GpuClockOffsetRange(0, 0, 0);
 			return false;
 		}
 		try
@@ -643,16 +691,12 @@ public class NvidiaGpuControl : IGpuControl, IDisposable, IGpuOverclockControl
 		{
 			return null;
 		}
-		switch (GetGpuState())
+		if (GetGpuState() != GpuState.Active)
 		{
-		case GpuState.Off:
 			NvmlHelper.Shutdown();
 			return null;
-		default:
-			return 0f;
-		case GpuState.Active:
-			return NvmlHelper.GetGpuPower().GetValueOrDefault();
 		}
+		return NvmlHelper.GetGpuPower().GetValueOrDefault();
 	}
 
 	public (long usedMb, long totalMb)? GetVramInfo()

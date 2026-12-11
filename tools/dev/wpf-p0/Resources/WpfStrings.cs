@@ -1239,4 +1239,7 @@ public static class WpfStrings
     public static string Enable_Content => Get("Enable_Content");
     public static string PowerSourceAc_Content => Get("PowerSourceAc_Content");
     public static string PowerSourceBat_Content => Get("PowerSourceBat_Content");
+
+    /// <summary>底部 dock 的“检查更新”短标签：英文用 Update，避免 6 列等宽时被裁成 “heck Updat”。</summary>
+    public static string DockUpdateShort_Content => L("检查更新", "Update");
 }
