@@ -70,7 +70,7 @@ internal static class UpdateChecker
 	internal const string ForkOwner = "yewyihong1117-lang";
 	internal const string ForkRepo = "L-Mechrevo";
 	/// <summary>本仓当前展示版本；与 fork 的 tag_name 比较决定是否可自更新。</summary>
-	internal const string ForkVersion = "v1.0.0-en";
+	internal const string ForkVersion = "v1.0.1-en";
 
 	internal const string GitHubOwner = UpstreamOwner;
 	internal const string GitHubRepo = UpstreamName;

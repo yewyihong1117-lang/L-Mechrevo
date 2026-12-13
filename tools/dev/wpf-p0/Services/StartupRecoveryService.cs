@@ -65,6 +65,12 @@ internal static class StartupRecoveryService
             }
         });
 
+        Try("PerfModeBootRestore", () =>
+        {
+            // 冷启动：固件/EC 常常比界面晚就绪并先回到默认档（平衡）⇒ 等它就绪后按记忆重放。
+            _ = RestorePerfModeAfterBootAsync();
+        });
+
         Try("BatteryLimitRestore.RunOnce", () =>
         {
             // 宝龙达：正常启动时的限充核对（旧 Program.ScheduleIdleBackendWarmup 路径）；
@@ -191,6 +197,62 @@ internal static class StartupRecoveryService
     }
 
     private static int _guardStarted;
+
+    /// <summary>档位恢复完成后由界面挂上的刷新回调（本服务不直接持有窗口）。</summary>
+    internal static Action? AfterPerfModeRestore { get; set; }
+
+    /// <summary>
+    /// 冷启动档位恢复：固件/EC 可能比界面晚就绪，并先把档位回到默认（平衡）。
+    /// 这里按 <c>perf_boot_intent</c> 重放用户关机前的档位；重放幂等（已在目标档就不下发），
+    /// 未就绪/失败时做有限次重试，绝不无界轮询。
+    /// </summary>
+    private static async Task RestorePerfModeAfterBootAsync()
+    {
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(700 * attempt)).ConfigureAwait(false);
+                MechrevoLite.Mode.PerfModeService? perf = MechrevoLite.Mode.PerfModeService.Instance;
+                if (perf == null)
+                {
+                    Logger.WriteLine("[startup-recovery] 档位恢复：服务未就绪 ⇒ 第 " + attempt + " 次跳过");
+                    continue;
+                }
+                string? intent = MechrevoLite.Mode.PerfModeStore.BootIntentId;
+                if (string.IsNullOrWhiteSpace(intent))
+                {
+                    Logger.WriteLine("[startup-recovery] 档位恢复：没有 perf_boot_intent ⇒ 按固件当前档显示");
+                    NotifyPerfModeRestored();
+                    return;
+                }
+                await perf.ReplayBootIntentOnStartupAsync().ConfigureAwait(false);
+                Logger.WriteLine("[startup-recovery] 档位恢复：按意图 " + intent + " 重放（第 " + attempt + " 次）");
+                NotifyPerfModeRestored();
+                if (attempt >= 2)
+                {
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("[startup-recovery] 档位恢复失败（第 " + attempt + " 次，已吞掉）："
+                    + ex.GetType().Name + " " + ex.Message);
+            }
+        }
+    }
+
+    private static void NotifyPerfModeRestored()
+    {
+        try
+        {
+            AfterPerfModeRestore?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteLine("[startup-recovery] 档位恢复后的界面刷新失败（已吞掉）：" + ex.Message);
+        }
+    }
 
     /// <summary>
     /// 运行期守卫：每 20 秒核对一次官方控制台状态。

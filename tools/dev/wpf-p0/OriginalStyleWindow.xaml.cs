@@ -209,6 +209,11 @@ public partial class OriginalStyleWindow : Window
     private bool _moreSwitchesHasGcuOsd;
     private bool _moreSwitchesHasCopilot;
     private bool _gpuPromptOpen;
+
+    // 显卡「重启后生效」只跟用户点击走：后台轮询 / 切性能档绝不点灯。
+    private int _bootGpuMode = -1;          // 启动时的实际显卡模式（首个后端快照，只记一次）
+    private int _pendingGpuMode = -1;       // 用户点了、等重启生效的目标模式
+    private bool _gpuModePendingReboot;     // 只有用户点 GPU 模式按钮才会置位
     private bool _syncingDisplayEffect;
     private bool _syncingBatteryLimit;
     // 核显省电行状态读取节流（读显卡模式约 0.2-0.3 秒，不必每次心跳都读）。
@@ -319,6 +324,19 @@ public partial class OriginalStyleWindow : Window
     public OriginalStyleWindow()
     {
         InitializeComponent();
+        // 冷启动档位恢复完成后刷新两个窗口的档位选中态（只刷 UI，不碰显卡待重启提示）。
+        L_Mechrevo.WpfP0.Services.StartupRecoveryService.AfterPerfModeRestore = () =>
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    RefreshFromBackend();
+                    _wideWindow?.RefreshFromOwner();
+                }
+                catch
+                {
+                }
+            }));
         UiTrace.Start(Dispatcher);
         AutoRefreshSwitch.Visibility = SupportsAutoRefresh ? Visibility.Visible : Visibility.Collapsed;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -1703,8 +1721,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 return upstreamStatus;
             }
             string latest = WpfStrings.L(
-                "已是最新: v1.0.0-en (上游基准 beta23.8.7)",
-                "Up to date: v1.0.0-en (base beta23.8.7)");
+                "已是最新: " + MechrevoLite.Update.UpdateChecker.ForkVersion + " (上游基准 beta23.8.7)",
+                "Up to date: " + MechrevoLite.Update.UpdateChecker.ForkVersion + " (base beta23.8.7)");
             StatusText.Text = latest;
             return latest;
         }
@@ -6123,6 +6141,12 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private void UpdateGpuButtons(int mode, bool pending)
     {
+        // ⚠️ 黄色“重启后生效”只认用户点击的 latch：后台刷新即使带着 pending 位也不点灯。
+        bool showRestartHint = pending
+            && _gpuModePendingReboot
+            && _pendingGpuMode >= 0
+            && _bootGpuMode >= 0
+            && _pendingGpuMode != _bootGpuMode;
         ToggleButton[] buttons = { GpuEcoButton, GpuHybridButton, GpuDirectButton };
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -6130,8 +6154,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
         if (mode >= 0 && mode < buttons.Length)
         {
-            HighlightSegment(buttons[mode], pending ? Color.FromRgb(250, 204, 21) : null);
-            if (pending)
+            HighlightSegment(buttons[mode], showRestartHint ? Color.FromRgb(250, 204, 21) : null);
+            if (showRestartHint)
             {
                 buttons[mode].Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x2C, 0x00));
             }
@@ -6140,7 +6164,44 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         {
             ClearSegmentBorders(panel);
         }
-        GpuPendingText.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+        GpuPendingText.Visibility = showRestartHint ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>用户点了另一个显卡档 ⇒ 记下目标，点亮“重启后生效”。</summary>
+    private void SetGpuRestartLatch(int target)
+    {
+        if (_bootGpuMode < 0)
+        {
+            int now = _services?.Gpu.CurrentMode ?? _backendProbe?.CurrentGpuMode ?? target;
+            if (now >= 0)
+            {
+                _bootGpuMode = now;
+            }
+        }
+        _pendingGpuMode = target;
+        _gpuModePendingReboot = target >= 0 && _bootGpuMode >= 0 && target != _bootGpuMode;
+        SyncGpuRestartHint();
+    }
+
+    /// <summary>点回开机档 / 切换被取消 ⇒ 立刻收起“重启后生效”。</summary>
+    private void ClearGpuRestartLatch()
+    {
+        _gpuModePendingReboot = false;
+        _pendingGpuMode = -1;
+        SyncGpuRestartHint();
+    }
+
+    private void SyncGpuRestartHint()
+    {
+        if (GpuPendingText == null)
+        {
+            return;
+        }
+        bool show = _gpuModePendingReboot
+            && _pendingGpuMode >= 0
+            && _bootGpuMode >= 0
+            && _pendingGpuMode != _bootGpuMode;
+        GpuPendingText.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private bool _igpuSavingBusy;
@@ -6686,6 +6747,11 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             return;
         }
         int mode = int.Parse(text);
+        // 用户点回开机时的显卡档 ⇒ 这次不需要重启，提示立刻收起。
+        if (_bootGpuMode >= 0 && mode == _bootGpuMode)
+        {
+            ClearGpuRestartLatch();
+        }
         bool gcuEcGpuExperiment = IsEcLocalRoute
             && _backendProbe.Hw != null
             && !L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsBaolongda
@@ -6705,6 +6771,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         if (currentGpuMode == mode)
         {
             if (_services != null) { _services.Gpu.ClearRestartPending(); } else { _backendProbe.ClearGpuRestartPending(); }
+            ClearGpuRestartLatch();
             StatusText.Text = WpfStrings.CurrentPrefix + modeName;
             RefreshFromBackend();
             return;
@@ -6735,6 +6802,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             if (bdOk)
             {
                 if (_services != null) { _services.Gpu.MarkRestartPending(mode); } else { _backendProbe.MarkGpuRestartPending(mode); }
+                SetGpuRestartLatch(mode);
                 StatusText.Text = confirmed ? WpfStrings.GpuTargetModeRestart : WpfStrings.GpuSwitchUnconfirmed;
             }
             else
@@ -6775,6 +6843,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 if (restartOk)
                 {
                     if (_services != null) { _services.Gpu.MarkRestartPending(mode); } else { _backendProbe.MarkGpuRestartPending(mode); }
+                    SetGpuRestartLatch(mode);
                     StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_40;
                     // 立刻显示黄色待重启态；后续后端刷新会按 pending 保持。
                     UpdateGpuButtons(mode, pending: true);
@@ -6801,11 +6870,13 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         if (ok && mode != 1)
         {
             if (_services != null) { _services.Gpu.MarkRestartPending(mode); } else { _backendProbe.MarkGpuRestartPending(mode); }
+            SetGpuRestartLatch(mode);
             UpdateGpuButtons(mode, pending: true);
         }
         else if (ok)
         {
             if (_services != null) { _services.Gpu.ClearRestartPending(); } else { _backendProbe.ClearGpuRestartPending(); }
+            ClearGpuRestartLatch();
         }
         StatusText.Text = ok ? WpfStrings.GpuModeSentRestart : WpfStrings.GpuModeFailed;
         RefreshFromBackend();
@@ -6853,6 +6924,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             return;
         }
         if (_services != null) { _services.Gpu.MarkRestartPending(mode); } else { _backendProbe.MarkGpuRestartPending(mode); }
+        SetGpuRestartLatch(mode);
         UpdateGpuButtons(mode, pending: true);
         if (prompt.Result == GpuPromptResult.SwitchAndRestart)
         {
@@ -8166,9 +8238,16 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     ? Visibility.Visible : Visibility.Collapsed;
         GpuOverclockSwitch.IsChecked = L_Mechrevo.WpfP0.Services.WpfBackend.GpuOverclockEnabled || L_Mechrevo.WpfP0.Services.WpfBackend.GpuOverclockIntentOn;
         int currentGpu = probe.CurrentGpuMode;
-        int pendingGpu = probe.PendingGpuTarget;
-        bool pending = probe.HasPendingGpuRestart && pendingGpu >= 0;
-        int displayGpu = pending ? pendingGpu : currentGpu;
+        // 启动时的实际档位只记一次；之后“重启后生效”只按用户点击的 latch 显示。
+        if (_bootGpuMode < 0 && currentGpu >= 0)
+        {
+            _bootGpuMode = currentGpu;
+        }
+        bool pending = _gpuModePendingReboot
+            && _pendingGpuMode >= 0
+            && _bootGpuMode >= 0
+            && _pendingGpuMode != _bootGpuMode;
+        int displayGpu = pending ? _pendingGpuMode : currentGpu;
         if (!_gpuPromptOpen)
         {
             UpdateGpuButtons(displayGpu, pending);
