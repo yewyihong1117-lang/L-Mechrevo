@@ -274,7 +274,9 @@ internal static class UpdatePolicy
 
 	internal static bool TryAcceptAuthenticode(string path, out string reason)
 	{
-		reason = "更新包没有有效的 Authenticode 签名，拒绝安装";
+		reason = LocalizedText.T(
+			"更新包没有有效的 Authenticode 签名，拒绝安装",
+			"Update package lacks a valid Authenticode signature; installation refused.");
 		if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
 		{
 			return false;

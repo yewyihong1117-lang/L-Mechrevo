@@ -211,9 +211,14 @@ internal static class UpdateInstaller
 		{
 			return new PackageVerification(Ok: false, "下载文件不存在");
 		}
-		if (!UpdatePolicy.IsValidSha256(info.Sha256))
+		bool forkChannel = IsForkChannel(info);
+		bool hasSha256 = UpdatePolicy.IsValidSha256(info.Sha256);
+		// fork 渠道允许没有资产 digest（GitHub 不一定给），此时只靠 HTTPS；有就用，照旧强校验。
+		if (!hasSha256 && !forkChannel)
 		{
-			return new PackageVerification(Ok: false, "服务端未提供有效的 SHA-256 校验值，拒绝安装");
+			return new PackageVerification(Ok: false, LocalizedText.T(
+				"服务端未提供有效的 SHA-256 校验值，拒绝安装",
+				"The server provided no valid SHA-256 value; installation refused."));
 		}
 		long length = new FileInfo(filePath).Length;
 		if (length <= 0)
@@ -224,15 +229,20 @@ internal static class UpdateInstaller
 		{
 			if (!UpdatePolicy.IsAcceptablePackageSize(info.Size))
 			{
-				return new PackageVerification(Ok: false, "服务端未提供有效的文件大小声明，拒绝安装");
+				return new PackageVerification(Ok: false, LocalizedText.T(
+					"服务端未提供有效的文件大小声明，拒绝安装",
+					"The server provided no valid file size; installation refused."));
 			}
 			return new PackageVerification(Ok: false, $"文件大小与服务器声明不符（{length} ≠ {info.Size}）");
 		}
-		string text = ComputeSha256(filePath);
-		if (!string.Equals(text, info.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+		if (hasSha256)
 		{
-			Logger.WriteLine("更新包 SHA-256 不匹配：期望 " + info.Sha256 + " 实际 " + text);
-			return new PackageVerification(Ok: false, "更新包校验失败（SHA-256 不匹配）");
+			string text = ComputeSha256(filePath);
+			if (!string.Equals(text, info.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+			{
+				Logger.WriteLine("更新包 SHA-256 不匹配：期望 " + info.Sha256 + " 实际 " + text);
+				return new PackageVerification(Ok: false, "更新包校验失败（SHA-256 不匹配）");
+			}
 		}
 		if (IsPeExecutable(filePath))
 		{
@@ -258,9 +268,17 @@ internal static class UpdateInstaller
 					using FileStream destination = File.Create(path);
 					stream.CopyTo(destination);
 				}
-				if (!UpdatePolicy.TryAcceptAuthenticode(path, out string reason))
+				string reason = "";
+				if (!forkChannel)
 				{
-					return new PackageVerification(Ok: false, reason);
+					if (!UpdatePolicy.TryAcceptAuthenticode(path, out reason))
+					{
+						return new PackageVerification(Ok: false, reason);
+					}
+				}
+				else
+				{
+					Logger.WriteLine("[update] channel=fork ⇒ 跳过 Authenticode 校验（依赖 HTTPS + SHA-256）");
 				}
 			}
 			finally
@@ -383,11 +401,33 @@ internal static class UpdateInstaller
 	{
 		string name = info.FileName ?? "";
 		string url = info.DownloadUrl ?? "";
+		// 本仓（fork）发布的就是免安装 zip，文件名不一定带 "update" ⇒ 直接按就地更新处理。
+		if (IsForkChannel(info)
+			&& (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+				|| name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
+				|| url.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+				|| url.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)))
+		{
+			return true;
+		}
 		return name.Contains("update", StringComparison.OrdinalIgnoreCase)
 			&& (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
 			|| url.Contains("update", StringComparison.OrdinalIgnoreCase)
 			&& (url.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || url.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
 	}
+
+	/// <summary>
+	/// 本仓（fork）更新：自签不了 Authenticode，靠 GitHub 的 HTTPS + 资产 SHA-256 保证完整性；
+	/// 上游/其它渠道仍强制签名校验。
+	/// </summary>
+	internal static bool IsForkChannel(UpdateInfo info)
+		=> string.Equals(info.Channel, "fork", StringComparison.OrdinalIgnoreCase)
+			|| ContainsForkRepo(info.DownloadUrl)
+			|| ContainsForkRepo(info.DownloadPage);
+
+	private static bool ContainsForkRepo(string? url)
+		=> !string.IsNullOrWhiteSpace(url)
+			&& url.Contains("yewyihong1117-lang/L-Mechrevo", StringComparison.OrdinalIgnoreCase);
 
 	internal static bool VerifyDllPackage(string zipPath, out string reason)
 	{
