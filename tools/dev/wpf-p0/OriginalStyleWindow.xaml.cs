@@ -11410,16 +11410,26 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             else
             {
                 // EC 模式的 HID 单键键盘没有回读通道：不能拿 GCU 电源位（在 EC 下恒为 false）压成"关"。
+                bool newChecked;
                 if (_services?.Lighting.ResolveKeyboardSwitchState() is bool ecOn && IsHidKeyboard())
                 {
-                    KeyboardLightSwitch.IsChecked = ecOn && !suspended;
+                    newChecked = ecOn && !suspended;
                 }
                 else
                 {
                     bool keyboardOn = L_Mechrevo.WpfP0.Services.WpfBackend.MachineIsBaolongda
                         ? hardwareKeyboardPower
                         : MechrevoLite.KeyboardLightingDecision.ShouldWrite(L_Mechrevo.WpfP0.Services.WpfBackend.MachineConnected, hardwareKeyboardPower);
-                    KeyboardLightSwitch.IsChecked = L_Mechrevo.WpfP0.Services.WpfBackend.LightSwitchOn(keyboardOn, suspended);
+                    newChecked = L_Mechrevo.WpfP0.Services.WpfBackend.LightSwitchOn(keyboardOn, suspended);
+                }
+                KeyboardLightSwitch.IsChecked = newChecked;
+                if (!suspended && _services?.Lighting != null)
+                {
+                    (bool savedOn, _) = _services.Lighting.LoadChannelPower("keyboard");
+                    if (savedOn != newChecked)
+                    {
+                        _services.Lighting.SaveChannelPower("keyboard", newChecked, "hardware-sync");
+                    }
                 }
             }
             SetSwitchFromQuick("lightbar", LightStripSwitch, suspended, 0);
@@ -11833,6 +11843,19 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 }
                 _lastPerfKeyOsdTick = Environment.TickCount64;
                 _lastObservedGcuMode = mode;
+                string? modeId = mode switch
+                {
+                    0 => "balanced",
+                    1 => "high_energy",
+                    2 => "silent_turbo",
+                    3 => MechrevoLite.Mode.PerfModeStore.LastCustomId,
+                    _ => null,
+                };
+                if (!string.IsNullOrWhiteSpace(modeId))
+                {
+                    MechrevoLite.Mode.PerfModeStore.BootIntentId = modeId;
+                    MechrevoLite.Mode.PerfModeStore.ActiveModeId = modeId;
+                }
                 OsdService.Show(string.Empty, WpfStrings.OsdPerformance, ModeOsdName(mode));
                 Logger.WriteError("[perfkey] GCU ModeChanged=" + operatingMode + " ⇒ OSD=" + mode);
                 RefreshFromBackend();

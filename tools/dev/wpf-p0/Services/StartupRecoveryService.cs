@@ -212,7 +212,7 @@ internal static class StartupRecoveryService
         {
             try
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(700 * attempt)).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(800)).ConfigureAwait(false);
                 MechrevoLite.Mode.PerfModeService? perf = MechrevoLite.Mode.PerfModeService.Instance;
                 if (perf == null)
                 {
@@ -227,9 +227,13 @@ internal static class StartupRecoveryService
                     return;
                 }
                 await perf.ReplayBootIntentOnStartupAsync().ConfigureAwait(false);
-                Logger.WriteLine("[startup-recovery] 档位恢复：按意图 " + intent + " 重放（第 " + attempt + " 次）");
+                MechrevoHw? hw = WpfBackend.HwOrProgram;
+                int ecMode = hw?.OperatingMode ?? -1;
+                bool verified = string.Equals(perf.ActiveModeId, intent, StringComparison.Ordinal)
+                    && (string.Equals(intent, "balanced", StringComparison.OrdinalIgnoreCase) || ecMode != 0);
+                Logger.WriteLine("[startup-recovery] 档位恢复：按意图 " + intent + " 重放（第 " + attempt + " 次，active=" + (perf.ActiveModeId ?? "null") + "，ecMode=" + ecMode + "，验证=" + verified + "）");
                 NotifyPerfModeRestored();
-                if (attempt >= 2)
+                if (verified)
                 {
                     return;
                 }
