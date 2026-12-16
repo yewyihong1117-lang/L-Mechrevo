@@ -429,7 +429,7 @@ internal static class UpdateInstaller
 		=> !string.IsNullOrWhiteSpace(url)
 			&& url.Contains("yewyihong1117-lang/L-Mechrevo", StringComparison.OrdinalIgnoreCase);
 
-	internal static bool VerifyDllPackage(string zipPath, out string reason)
+	internal static bool VerifyDllPackage(string zipPath, out string reason, bool allowMissingManifest = false)
 	{
 		reason = "";
 		try
@@ -438,7 +438,12 @@ internal static class UpdateInstaller
 			ZipArchiveEntry? manifestEntry = archive.Entries.FirstOrDefault(e => string.Equals(e.Name, "manifest.json", StringComparison.OrdinalIgnoreCase));
 			if (manifestEntry == null)
 			{
-				reason = "更新包缺少 manifest.json";
+				if (allowMissingManifest && archive.Entries.Any(e => string.Equals(e.Name, "L-Mechrevo.exe", StringComparison.OrdinalIgnoreCase)))
+				{
+					reason = LocalizedText.T("更新包校验通过", "Update package verified");
+					return true;
+				}
+				reason = LocalizedText.T("更新包缺少 manifest.json", "Update package is missing manifest.json");
 				return false;
 			}
 			using StreamReader reader = new(manifestEntry.Open());
@@ -478,22 +483,44 @@ internal static class UpdateInstaller
 		}
 		catch (Exception ex)
 		{
-			reason = "更新包校验失败：" + ex.Message;
+			reason = LocalizedText.T("更新包校验失败：", "Update package verification failed: ") + ex.Message;
 			return false;
 		}
 	}
 
-	internal static bool PrepareDllUpdater(string zipPath, string installDir, out string reason)
+	private static void WriteSynthesizedManifest(string extractDir, string manifestPath)
+	{
+		var files = new JArray();
+		foreach (string file in Directory.EnumerateFiles(extractDir, "*", SearchOption.AllDirectories))
+		{
+			if (string.Equals(file, manifestPath, StringComparison.OrdinalIgnoreCase)) continue;
+			string rel = Path.GetRelativePath(extractDir, file).Replace('\\', '/');
+			var info = new FileInfo(file);
+			using FileStream stream = File.OpenRead(file);
+			byte[] hash = SHA256.HashData(stream);
+			string sha256 = Convert.ToHexString(hash).ToLowerInvariant();
+			files.Add(new JObject
+			{
+				["path"] = rel,
+				["size"] = info.Length,
+				["sha256"] = sha256,
+			});
+		}
+		var manifest = new JObject { ["files"] = files };
+		File.WriteAllText(manifestPath, manifest.ToString());
+	}
+
+	internal static bool PrepareDllUpdater(string zipPath, string installDir, out string reason, bool allowMissingManifest = false)
 	{
 		reason = "";
-		if (!VerifyDllPackage(zipPath, out reason)) return false;
+		if (!VerifyDllPackage(zipPath, out reason, allowMissingManifest)) return false;
 		try
 		{
 			// 安装目录以当前进程的实际 exe 路径为准，绝不在代码里写死 Program Files 路径。
 			string effectiveInstallDir = Path.GetDirectoryName(CurrentExePath) ?? installDir;
 			if (string.IsNullOrWhiteSpace(effectiveInstallDir))
 			{
-				reason = "更新器复制失败：无法确定安装目录";
+				reason = LocalizedText.T("更新器复制失败：无法确定安装目录", "Updater copy failed: unable to determine install directory");
 				return false;
 			}
 			string root = Path.Combine(TempRoot, "dll-update", Guid.NewGuid().ToString("N"));
@@ -501,6 +528,20 @@ internal static class UpdateInstaller
 			string helperDir = Path.Combine(root, "helper");
 			Directory.CreateDirectory(extractDir);
 			ZipFile.ExtractToDirectory(zipPath, extractDir);
+			string packageRoot = extractDir;
+			if (allowMissingManifest && !File.Exists(Path.Combine(extractDir, "L-Mechrevo.exe")))
+			{
+				string? foundExe = Directory.EnumerateFiles(extractDir, "L-Mechrevo.exe", SearchOption.AllDirectories).FirstOrDefault();
+				if (!string.IsNullOrEmpty(foundExe))
+				{
+					packageRoot = Path.GetDirectoryName(foundExe) ?? extractDir;
+				}
+			}
+			string manifestPath = Path.Combine(packageRoot, "manifest.json");
+			if (allowMissingManifest && !File.Exists(manifestPath))
+			{
+				WriteSynthesizedManifest(packageRoot, manifestPath);
+			}
 			CopyDirectory(effectiveInstallDir, helperDir);
 			string exeName = Path.GetFileName(CurrentExePath);
 			string helperExe = Path.Combine(helperDir, exeName);

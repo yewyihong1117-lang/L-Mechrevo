@@ -166,12 +166,13 @@ public partial class UpdateWindow : Window
                 StatusText.Text = WpfStrings.L("下载失败：", "Download failed: ") + (result.Reason ?? WpfStrings.L("未知错误", "Unknown error"));
                 return;
             }
-            if (!MechrevoLite.Update.UpdateInstaller.VerifyDllPackage(result.Path, out string verifyReason))
+            bool isFork = MechrevoLite.Update.UpdateInstaller.IsForkChannel(target);
+            if (!MechrevoLite.Update.UpdateInstaller.VerifyDllPackage(result.Path, out string verifyReason, allowMissingManifest: isFork))
             {
                 StatusText.Text = verifyReason;
                 return;
             }
-            if (!MechrevoLite.Update.UpdateInstaller.PrepareDllUpdater(result.Path, AppContext.BaseDirectory, out string startReason))
+            if (!MechrevoLite.Update.UpdateInstaller.PrepareDllUpdater(result.Path, AppContext.BaseDirectory, out string startReason, allowMissingManifest: isFork))
             {
                 StatusText.Text = startReason;
                 return;
