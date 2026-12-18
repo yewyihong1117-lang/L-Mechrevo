@@ -7534,11 +7534,6 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         {
             keys = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         }
-        // 迷你窗至少保留“禁用 Win 键”磁贴；旧配置里没有时补到末尾。
-        if (!keys.Any(k => string.Equals(k, "winkey", StringComparison.OrdinalIgnoreCase)))
-        {
-            keys.Add("winkey");
-        }
         List<QuickChoice> selected = new List<QuickChoice>();
         foreach (string key in keys)
         {
@@ -7568,6 +7563,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         {
             AppConfig.Set(QuickTilesConfigKey, string.Join(",", keys));
         }
+        AppConfig.Flush();
     }
 
     private void SaveCurrentQuickTileOrder()
