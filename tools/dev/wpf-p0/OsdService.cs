@@ -17,7 +17,12 @@ namespace L_Mechrevo.WpfP0;
 /// </summary>
 internal static class OsdService
 {
+    private static readonly TimeSpan AutoHideDuration = TimeSpan.FromSeconds(1.7);
     private static Window? _window;
+    private static StackPanel? _row;
+    private static TextBlock? _titleText;
+    private static TextBlock? _valueText;
+    private static UIElement? _iconElement;
     private static DispatcherTimer? _timer;
     // 被总开关挡掉的次数（带上序号是为了不被日志去重，诊断包里能看出“到底挡了几条”）。
     private static int _suppressed;
@@ -66,20 +71,42 @@ internal static class OsdService
     {
         try
         {
+            UIElement? newIcon = BuildIconElement(glyph, image);
+            if (_window != null && _window.IsLoaded && _row != null && _titleText != null && _valueText != null)
+            {
+                if (_iconElement != null)
+                {
+                    _row.Children.Remove(_iconElement);
+                    _iconElement = null;
+                }
+                if (newIcon != null)
+                {
+                    _row.Children.Insert(0, newIcon);
+                    _iconElement = newIcon;
+                }
+                _titleText.Text = title;
+                _valueText.Text = value;
+                _window.BeginAnimation(UIElement.OpacityProperty, null);
+                _window.Opacity = 1.0;
+                if (!_window.IsVisible)
+                {
+                    _window.Show();
+                }
+                _window.UpdateLayout();
+                PositionWindow(_window);
+                if (_timer == null)
+                {
+                    _timer = CreateHideTimer(_window);
+                }
+                _timer.Stop();
+                _timer.Interval = AutoHideDuration;
+                _timer.Start();
+                return;
+            }
+
             _timer?.Stop();
             _window?.Close();
 
-            TextBlock glyphText = new()
-            {
-                Text = glyph,
-            // 单字符走图标字体；Num / Fn / Aa 这类文字图标必须用正文字体（否则是方框）。
-            FontFamily = L_Mechrevo.WpfP0.Services.QuickGlyphs.Font(glyph),
-            FontSize = L_Mechrevo.WpfP0.Services.QuickGlyphs.IsText(glyph) ? 20 : 30,
-            FontWeight = L_Mechrevo.WpfP0.Services.QuickGlyphs.Weight(glyph),
-                Foreground = Brushes.White,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 16, 0)
-            };
             TextBlock titleText = new()
             {
                 Text = title,
@@ -97,26 +124,9 @@ internal static class OsdService
                 VerticalAlignment = VerticalAlignment.Center
             };
             StackPanel row = new() { Orientation = Orientation.Horizontal };
-            if (image != null)
+            if (newIcon != null)
             {
-                row.Children.Add(new Image
-                {
-                    Source = image,
-                    Width = 30,
-                    Height = 30,
-                    Stretch = Stretch.Uniform,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 16, 0)
-                });
-            }
-		else if (L_Mechrevo.WpfP0.Services.QuickIconFactory.CreateForOsd(glyph, 30) is { } vector)
-		{
-			vector.Margin = new Thickness(0, 0, 16, 0);
-			row.Children.Add(vector);
-		}
-		else if (!string.IsNullOrEmpty(glyph))
-            {
-                row.Children.Add(glyphText);
+                row.Children.Add(newIcon);
             }
             row.Children.Add(titleText);
             row.Children.Add(valueText);
@@ -144,30 +154,96 @@ internal static class OsdService
                 Content = border,
                 IsHitTestVisible = false
             };
-            window.Loaded += (_, _) =>
+            window.Loaded += (_, _) => PositionWindow(window);
+            window.Closed += (_, _) =>
             {
-                Rect area = SystemParameters.WorkArea;
-                window.Left = area.Left + (area.Width - window.ActualWidth) / 2;
-                window.Top = area.Bottom - window.ActualHeight - 110;
-            };
-            window.Show();
-            _window = window;
-            _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.7) };
-            _timer.Tick += (_, _) =>
-            {
-                _timer?.Stop();
                 if (ReferenceEquals(_window, window))
                 {
                     _window = null;
+                    _row = null;
+                    _titleText = null;
+                    _valueText = null;
+                    _iconElement = null;
+                    _timer?.Stop();
+                    _timer = null;
                 }
-                window.Close();
             };
+            _window = window;
+            _row = row;
+            _titleText = titleText;
+            _valueText = valueText;
+            _iconElement = newIcon;
+            window.Show();
+            _timer = CreateHideTimer(window);
             _timer.Start();
         }
         catch (Exception ex)
         {
             Logger.WriteError("[osd] show failed: " + ex.GetType().Name + " " + ex.Message);
         }
+    }
+
+    private static UIElement? BuildIconElement(string? glyph, ImageSource? image)
+    {
+        if (image != null)
+        {
+            return new Image
+            {
+                Source = image,
+                Width = 30,
+                Height = 30,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 16, 0)
+            };
+        }
+        if (L_Mechrevo.WpfP0.Services.QuickIconFactory.CreateForOsd(glyph, 30) is { } vector)
+        {
+            vector.Margin = new Thickness(0, 0, 16, 0);
+            return vector;
+        }
+        if (!string.IsNullOrEmpty(glyph))
+        {
+            return new TextBlock
+            {
+                Text = glyph,
+                // 单字符走图标字体；Num / Fn / Aa 这类文字图标必须用正文字体（否则是方框）。
+                FontFamily = L_Mechrevo.WpfP0.Services.QuickGlyphs.Font(glyph),
+                FontSize = L_Mechrevo.WpfP0.Services.QuickGlyphs.IsText(glyph) ? 20 : 30,
+                FontWeight = L_Mechrevo.WpfP0.Services.QuickGlyphs.Weight(glyph),
+                Foreground = Brushes.White,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 16, 0)
+            };
+        }
+        return null;
+    }
+
+    private static void PositionWindow(Window window)
+    {
+        Rect area = SystemParameters.WorkArea;
+        window.Left = area.Left + (area.Width - window.ActualWidth) / 2;
+        window.Top = area.Bottom - window.ActualHeight - 110;
+    }
+
+    private static DispatcherTimer CreateHideTimer(Window window)
+    {
+        DispatcherTimer timer = new() { Interval = AutoHideDuration };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (ReferenceEquals(_window, window))
+            {
+                _window = null;
+                _row = null;
+                _titleText = null;
+                _valueText = null;
+                _iconElement = null;
+                _timer = null;
+            }
+            window.Close();
+        };
+        return timer;
     }
 
     internal static void ShowQuickSwitch(string key, bool on)
