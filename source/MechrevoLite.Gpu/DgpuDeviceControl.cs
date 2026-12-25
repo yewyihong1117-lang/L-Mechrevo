@@ -441,6 +441,11 @@ public static class DgpuDeviceControl
 				}
 				// CM_POWER_DATA：PD_Size(4) 之后是 PD_MostRecentPowerState(4)。
 				int powerState = BitConverter.ToInt32(buffer, 4);
+				// PowerDeviceUnspecified(0) 表示驱动未上报电源状态，不能误判为睡眠（否则会误杀 dGPU 遥测）。
+				if (powerState == 0)
+				{
+					return null;
+				}
 				return powerState == PowerDeviceD0;
 			}
 			return null;

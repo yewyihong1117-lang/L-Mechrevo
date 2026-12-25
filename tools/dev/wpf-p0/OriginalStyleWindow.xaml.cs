@@ -8476,10 +8476,20 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     private string SensorLine(bool cpu)
     {
         // 独显已禁用/不在总线/睡眠：不要显示会过期的温度，统一显示 GPU --。
-        if (!cpu && MechrevoLite.Gpu.DgpuDeviceControl.Read() is MechrevoLite.Gpu.DgpuPnpState.Disabled
-            or MechrevoLite.Gpu.DgpuPnpState.Absent or MechrevoLite.Gpu.DgpuPnpState.Asleep)
+        // 仅在非独显直连（dGPU only = 2）时才允许 PnP 状态抑制 GPU 遥测，避免直连模式下误显示 GPU --。
+        if (!cpu)
         {
-            return "GPU --";
+            int currentGpuMode = _services?.Gpu.CurrentMode ?? _backendProbe?.CurrentGpuMode ?? -1;
+            if (currentGpuMode == 0)
+            {
+                return "GPU --";
+            }
+            if (currentGpuMode != 2
+                && MechrevoLite.Gpu.DgpuDeviceControl.Read() is MechrevoLite.Gpu.DgpuPnpState.Disabled
+                    or MechrevoLite.Gpu.DgpuPnpState.Absent or MechrevoLite.Gpu.DgpuPnpState.Asleep)
+            {
+                return "GPU --";
+            }
         }
         var hw = L_Mechrevo.WpfP0.Services.WpfBackend.HwOrProgram;
         L_Mechrevo.WpfP0.Services.SensorSnapshot? snapshot = _services?.Sensors.Read();
